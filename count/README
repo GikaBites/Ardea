@@ -1,0 +1,19 @@
+Ardea install count
+
+The installer (install.sh) asks once, on a first install, if it may send one anonymous count. The answer is
+No unless you type yes. If you say yes, it sends one request to https://count.ardeasecurity.com/v1/install
+with exactly this, and nothing else:
+
+  {"id": "3f9c2a1b7d10e4a5", "version": "v1.0.0", "edition": "community"}
+
+- id: a random number made for this request only. It is not saved on your server. It only stops a retry
+  from being counted twice.
+- version: the Ardea version you installed.
+- edition: "community", or "paid" if a licence key or offline licence was already in place.
+
+It is sent once, when the install finishes, and never again. Ardea itself (the containers) never sends it.
+If the server has no internet access, the request fails quietly after at most 5 seconds and the install
+carries on. Your answer is kept in .env as ARDEA_INSTALL_COUNT; changing it later sends nothing.
+
+worker.js is the code of the count server, so you can see what it stores: the three values above and the
+day they arrived. It does not store IP addresses or anything else about the request.

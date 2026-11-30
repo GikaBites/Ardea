@@ -9,17 +9,41 @@
 # database password, starts everything and prints the address and the first admin password.
 # Running it again is safe: an existing .env is kept, and Ardea is only updated and restarted.
 # Non-interactive: ARDEA_ADDRESS=ardea.example.com LLM_URL=http://10.0.0.5:11434 LLM_MODEL=qwen3:14b ./install.sh --yes
+#
+# On a first install it also asks if it may send one anonymous count (the answer is No unless you say yes).
+# See send_count below for exactly what is sent. ARDEA_COUNT=yes says yes without asking.
 set -euo pipefail
 
 REPO="${ARDEA_REPO:-https://github.com/GikaBites/Ardea.git}"
 DIR="${ARDEA_DIR:-ardea}"
 YES=0
 [ "${1:-}" = "--yes" ] && YES=1
+COUNT_URL="${ARDEA_COUNT_URL:-https://count.ardeasecurity.com/v1/install}"
+NEW_ENV=0
 
 bold() { printf '\033[1m%s\033[0m\n' "$*"; }
 ok() { printf '  \033[32m✓\033[0m %s\n' "$*"; }
 warn() { printf '  \033[33m!\033[0m %s\n' "$*"; }
 die() { printf '\n\033[31mStopped:\033[0m %s\n' "$*" >&2; exit 1; }
+# One anonymous count, only if the person said yes. It sends exactly three things: a random number made
+# just for this (so a retry is not counted twice; it is not saved anywhere), the Ardea version and the
+# edition. No address, name, IP, alert or setting. It waits at most 5 seconds and never stops the install,
+# so a server without internet access simply sends nothing.
+send_count() {
+    command -v curl >/dev/null 2>&1 || return 0
+    local id version edition="community"
+    id=$(head -c 8 /dev/urandom | od -An -tx1 | tr -d ' \n')
+    version=$(git describe --tags --abbrev=0 2>/dev/null | tr -cd 'A-Za-z0-9._+-' | head -c 40)
+    if grep -qE '^ARDEA_LICENSE_KEY=.+' .env 2>/dev/null || [ -s license/ardea.license ]; then edition="paid"; fi
+    if curl -fsS --max-time 5 -o /dev/null -X POST -H 'Content-Type: application/json' \
+            -d "{\"id\":\"$id\",\"version\":\"${version:-unknown}\",\"edition\":\"$edition\"}" \
+            "$COUNT_URL" 2>/dev/null; then
+        ok "Anonymous count sent. Thank you."
+    else
+        ok "The anonymous count could not be sent (no internet?). That is fine: nothing else is tried."
+    fi
+    return 0
+}
 ask() {  # ask "Question" "default" -> answer (reads from the terminal, also when piped from curl)
     local q=$1 def=$2 a=""
     if [ "$YES" = 1 ] || ! { true < /dev/tty; } 2>/dev/null; then printf '%s' "$def"; return; fi
@@ -98,6 +122,19 @@ else
     } >> .env
     chmod 600 .env
     ok ".env written (database password generated)"
+    NEW_ENV=1
+
+    echo
+    echo "  One last question. Can Ardea send one anonymous count, so we know someone installed it?"
+    echo "  It sends a random number, the Ardea version and the edition, once. Nothing about you, this"
+    echo "  server or your alerts. It is sent only now, never again."
+    count=${ARDEA_COUNT:-$(ask "  Send the count? (yes/no)" "no")}
+    case "$count" in [Yy]*) count=yes ;; *) count=no ;; esac
+    {
+        echo "# Anonymous install count (sent once, at install, only if yes)"
+        echo "ARDEA_INSTALL_COUNT=$count"
+    } >> .env
+    [ "$count" = yes ] && ok "The count will be sent once Ardea has started" || ok "No count will be sent"
 fi
 mkdir -p backups
 
@@ -126,6 +163,8 @@ if [ -n "$llm_now" ] && ! $SUDO docker compose exec -T worker python -c \
 fi
 pass=$($SUDO docker compose logs publisher 2>/dev/null | grep -o 'Temporary password: [^ ]*' | tail -1 | awk '{print $3}') || pass=""
 addr=$(grep '^ARDEA_SITE_ADDRESS=' .env | cut -d= -f2 | cut -d, -f1 | tr -d ' ') || addr=""
+
+if [ "$NEW_ENV" = 1 ] && grep -q '^ARDEA_INSTALL_COUNT=yes' .env; then send_count; fi
 
 echo; bold "Done."
 echo "  Open:      https://${addr:-localhost}/"
