@@ -125,6 +125,15 @@ password, starts everything and prints the address and the first admin password.
 here** and add your SIEM. Running it again keeps your `.env` and only updates and restarts Ardea. Without
 questions: `ARDEA_ADDRESS=ardea.example.com LLM_URL=http://10.0.0.5:11434 LLM_MODEL=qwen3:14b ./install.sh --yes`.
 
+**Anonymous install count (optional).** On a first install, the installer also asks: "Can Ardea send one
+anonymous count, so we know someone installed it?" The answer is **No** unless you type yes. If you say yes,
+it sends one request with three things: a random number made only for this request, the Ardea version and the
+edition (`community`, or `paid` if a licence was already in place). Nothing about you, your server or your
+alerts. It is sent once, when the install finishes, and never again; Ardea itself never sends it. Without
+internet access it fails quietly and the install carries on. With `--yes` the answer is No; add
+`ARDEA_COUNT=yes` to say yes. The code of the count server is in [`count/`](count/), so you can see what it
+keeps.
+
 [![Watch Ardea being installed and set up in 3 steps (1 min 13 s)](img/install-video.jpg)](https://ardeasecurity.com/ardea-install-wide.mp4)
 
 _Click the picture to watch the video: one command, connect Elastic, pick your AI model. It is sped up and uses
