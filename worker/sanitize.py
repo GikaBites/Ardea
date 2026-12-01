@@ -17,6 +17,10 @@ MAX_CONTEXT_WORDS = 6
 
 CVE_RE = re.compile(r"^CVE-\d{4}-\d{4,7}$", re.I)
 MITRE_RE = re.compile(r"^T\d{4}(\.\d{3})?$|^TA\d{4}$", re.I)
+# Models often add the name after the id ("T1505 Server Software Component", "CVE-2024-3400: PAN-OS").
+# These take only the id at the very start; the rest of the text is dropped and never searched.
+LEADING_MITRE_RE = re.compile(r"^(T\d{4}(?:\.\d{3})?|TA\d{4})(?=$|[\s:,;()\-–—])", re.I)
+LEADING_CVE_RE = re.compile(r"^(CVE-\d{4}-\d{4,7})(?=$|[\s:,;()\-–—])", re.I)
 HASH_RE = re.compile(r"^[a-f0-9]{32}$|^[a-f0-9]{40}$|^[a-f0-9]{64}$", re.I)
 DOMAIN_RE = re.compile(r"^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$", re.I)
 FILENAME_RE = re.compile(r"^[\w\-. ]{1,80}\.(exe|dll|sys|ps1|psm1|bat|cmd|vbs|js|hta|msi|scr|lnk|jar|py|sh|elf|so|dmg|app)$", re.I)
@@ -120,10 +124,14 @@ def build_query(kind: str, value: str, context: str | None, entities: dict) -> s
             raise BlockedQuery("not an MD5/SHA1/SHA256 hash")
         core = value.lower()
     elif kind == "cve":
+        if m := LEADING_CVE_RE.match(value):
+            value = m.group(1)
         if not CVE_RE.match(value):
             raise BlockedQuery("not a CVE id")
         core = value.upper()
     elif kind == "mitre":
+        if m := LEADING_MITRE_RE.match(value):
+            value = m.group(1)
         if not MITRE_RE.match(value):
             raise BlockedQuery("not a MITRE ATT&CK id (e.g. T1202, T1053.005)")
         core = f"MITRE ATT&CK {value.upper()}"

@@ -16,7 +16,7 @@ import appsettings
 import config
 import elastic
 import siem_tools
-from agent import Investigation, LLMUnavailable, _get, _parse_text_tool_calls, _truncate, _wrap
+from agent import MAX_BAD_TOOL_CALLS, BadToolCall, Investigation, LLMUnavailable, _get, _parse_text_tool_calls, _truncate, _wrap
 from alert_context import build_context, neutralise
 
 log = logging.getLogger("ask")
@@ -124,11 +124,24 @@ Evidence from the original investigation:
 
 The analyst's question: {question}"""}]
         content, started, resp = "", time.monotonic(), None
+        bad_calls, more_room = 0, None
         for _ in range(MAX_STEPS):
             if time.monotonic() - started > MAX_SECONDS:
                 break
             session._fit_context(messages)
-            resp = session._chat(messages)
+            try:
+                resp = session._chat(messages, num_predict=more_room)
+            except BadToolCall as exc:
+                bad_calls += 1
+                session._audit("guardrail", status="error",
+                               error=f"the model wrote a broken tool call ({exc}); asking again with more room")
+                log.warning("broken tool call while answering (%d of %d): %s", bad_calls, MAX_BAD_TOOL_CALLS, exc)
+                if bad_calls >= MAX_BAD_TOOL_CALLS:
+                    content = ""
+                    break
+                more_room = 4096
+                continue
+            more_room = None
             msg = resp["message"]
             content = msg.get("content") or ""
             calls = [{"name": c["function"]["name"], "arguments": c["function"]["arguments"]}

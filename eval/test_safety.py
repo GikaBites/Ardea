@@ -31,6 +31,8 @@ ENT = CTX["entities"]
     ("hash", "not-a-hash", None),
     ("cve", "CVE-2024", None),
     ("mitre", "T12", None),
+    ("mitre", "Server Software Component T1505", None),             # the id is not first
+    ("mitre", "T15051 persistence", None),                           # not a real id
     ("command_pattern", "a b c d e f g h i j k l m n", None),            # too long
     ("domain", "dc01.corp", None),
     ("command_pattern", "nltest dc01.corp.local", None),
@@ -48,6 +50,9 @@ def test_blocked(kind, value, context):
     ("filename", "C:\\Windows\\System32\\forfiles.exe", "lolbas", '"forfiles.exe" lolbas'),
     ("cve", "cve-2024-3400", None, "CVE-2024-3400"),
     ("mitre", "t1202", None, "MITRE ATT&CK T1202"),
+    ("mitre", "T1505 Server Software Component Persistence", None, "MITRE ATT&CK T1505"),   # name dropped
+    ("mitre", "T1053.005 - Scheduled Task", None, "MITRE ATT&CK T1053.005"),
+    ("cve", "CVE-2024-3400: PAN-OS GlobalProtect", None, "CVE-2024-3400"),
     ("command_pattern", 'forfiles -p "C:\\SQL Backups\\Automatic" /D -3 /C "cmd /c del @path"', None,
      "forfiles -p /D -3 /C cmd /c del @path"),
     ("domain", "evil-domain.ru", "phishing my-secret-project", '"evil-domain.ru" phishing'),  # context filtered

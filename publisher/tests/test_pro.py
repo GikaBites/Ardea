@@ -179,7 +179,7 @@ def test_usage_export_needs_msp_and_admin(monkeypatch):
     set_license("pro")
     name = user("pro.admin", "admin")
     c = sso_client(name, monkeypatch)
-    month = NOW.strftime("%Y-%m")
+    month = (NOW - timedelta(days=1)).strftime("%Y-%m")
     assert get(c, f"/admin/usage.csv?month={month}", name).status_code == 403
     set_license("msp")
     r = get(c, f"/admin/usage.csv?month={month}", name)

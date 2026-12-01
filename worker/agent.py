@@ -38,6 +38,20 @@ class LLMUnavailable(Exception):
     """Ollama is unreachable. Not the alert's fault: the worker re-queues it without using up an attempt."""
 
 
+class BadToolCall(Exception):
+    """The model wrote a tool call Ollama could not parse (usually cut off at num_predict). Ask again."""
+
+
+MAX_BAD_TOOL_CALLS = 3
+
+
+def _is_bad_tool_call(exc: ResponseError) -> bool:
+    """Ollama parses tool calls itself and answers HTTP 500 when the model's arguments are broken JSON."""
+    text = str(getattr(exc, "error", "") or exc).lower()
+    return (getattr(exc, "status_code", None) == 500 and "tool call" in text
+            and any(w in text for w in ("invalid", "json", "parse")))
+
+
 def _wrap(source: str, evidence_id: str | None, payload) -> str:
     body = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False, default=str)
     eid = f' evidence_id="{evidence_id}"' if evidence_id else ""
@@ -207,6 +221,8 @@ class Investigation:
         except ResponseError as exc:
             if exc.status_code in (502, 503):         # Ollama restarting / model loading behind a proxy
                 raise LLMUnavailable(f"Ollama HTTP {exc.status_code}") from None
+            if _is_bad_tool_call(exc):
+                raise BadToolCall(str(exc)[:300]) from None
             raise
         self._observe_prompt(messages, resp)
         return resp
@@ -307,6 +323,7 @@ what can change the verdict, then call finish_investigation.{search_note}"""
 
         # 2. tool loop
         done_reason = "model stopped calling tools"
+        bad_calls, more_room = 0, None
         for _ in range(config.MAX_STEPS):
             if time.monotonic() - self.started > config.MAX_WALL_SECONDS:
                 done_reason, self.budget_exhausted = "wall-clock budget exhausted", True
@@ -314,10 +331,21 @@ what can change the verdict, then call finish_investigation.{search_note}"""
             self._fit_context(messages)
             t0 = time.monotonic()
             try:
-                resp = self._chat(messages)
+                resp = self._chat(messages, num_predict=more_room)
+            except BadToolCall as exc:
+                bad_calls += 1
+                self._audit("guardrail", status="error",
+                            error=f"the model wrote a broken tool call ({exc}); asking again with more room")
+                log.warning("broken tool call from the model (%d of %d): %s", bad_calls, MAX_BAD_TOOL_CALLS, exc)
+                if bad_calls >= MAX_BAD_TOOL_CALLS:
+                    done_reason = "the model kept writing broken tool calls"
+                    break
+                more_room = max(config.NUM_PREDICT * 2, 4096)
+                continue
             except Exception as exc:
                 self._audit("llm", status="error", error=str(exc)[:500])
                 raise                               # worker retries the whole alert with backoff
+            more_room = None
             if _get(resp, "done_reason") == "length":
                 self._audit("guardrail", status="error", error="model output hit num_predict during investigation")
             msg = resp["message"]

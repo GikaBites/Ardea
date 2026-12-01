@@ -93,3 +93,49 @@ def test_schema_500_falls_back_to_json_mode():
     final, _ = Investigation(None, llm, "t", ctx, playbooks.resolve(ctx)).run()
     assert final["verdict"] == "Benign Positive" and len(final["summary"]) == 600
     assert llm.calls[-1]["format"] == "json"
+
+
+BROKEN = 'llama-server returned invalid tool call arguments for "get_baseline": unexpected end of JSON input'
+
+
+class RaisingLLM(FakeLLM):
+    """Scripted fake LLM: an Exception in the script is raised instead of returned."""
+    def chat(self, **kw):
+        self.calls.append(kw)
+        item = self.script.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+def run_raising(script):
+    mem = MemoryDB().install()
+    install_fixtures(CASE["fixtures"])
+    ctx = build_context(CASE["alert"])
+    llm = RaisingLLM(script)
+    final, _ = Investigation(None, llm, "t", ctx, playbooks.resolve(ctx)).run()
+    return final, mem, llm
+
+
+def test_broken_tool_call_is_retried_with_more_room():
+    final, mem, llm = run_raising([
+        ResponseError(BROKEN, 500),
+        call("finish_investigation", reason="enough"),
+        {"message": {"content": json.dumps(GOOD)}},
+    ])
+    assert final["verdict"] == "Benign Positive"
+    assert llm.calls[1]["options"]["num_predict"] >= 4096          # the retry got more room
+    assert llm.calls[2]["options"]["num_predict"] == llm.calls[0]["options"]["num_predict"]   # back to normal
+    assert any(s["kind"] == "guardrail" and "broken tool call" in (s.get("error") or "") for s in mem.steps)
+
+
+def test_three_broken_tool_calls_end_the_loop_not_the_alert():
+    final, mem, llm = run_raising([ResponseError(BROKEN, 500)] * 3 + [{"message": {"content": json.dumps(GOOD)}}])
+    assert final["verdict"] == "Benign Positive"
+    assert "broken tool calls" in final["investigation"]["stop_reason"]
+
+
+def test_other_500_errors_still_fail_the_alert():
+    import pytest
+    with pytest.raises(ResponseError):
+        run_raising([ResponseError("model runner crashed", 500)])
