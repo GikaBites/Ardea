@@ -4,6 +4,29 @@
 
 Website: [ardeasecurity.com](https://ardeasecurity.com) · Support: support@ardeasecurity.com
 
+[![Licence: Elastic License 2.0](https://img.shields.io/badge/licence-Elastic%20License%202.0-blue)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/GikaBites/Ardea)](https://github.com/GikaBites/Ardea/releases)
+![Community edition: free](https://img.shields.io/badge/Community%20edition-free-brightgreen)
+![Works with the free Elastic licence](https://img.shields.io/badge/Elastic-free%20(Basic)%20licence%20works-005571)
+
+![Ardea demo: the alert list, a verdict with its evidence and the investigation trail](img/demo.gif)
+
+_The demo, with sample alerts. The verdicts shown are examples, not real results._
+
+## Quick start
+
+| I want to... | Do this |
+|---|---|
+| **See it in 2 minutes** (no Elastic, no AI model needed) | `git clone https://github.com/GikaBites/ardea.git && cd ardea && docker compose -f docker-compose.demo.yml up -d --build`, then open https://localhost:8443 and sign in as `demo` / `demo` |
+| **Run it on my alerts** (Linux server with Docker, Ollama on the same server or your network) | `curl -fsSL https://raw.githubusercontent.com/GikaBites/Ardea/main/install.sh \| bash`, then **Settings → Start here** |
+
+The **Community edition is free** for one Elastic cluster, with full AI triage and all safety rules. It works
+with the **free (Basic) Elastic licence**: you do not need an Elastic paid plan. Your alerts and logs never
+leave your network. Questions or problems: [GitHub Discussions](https://github.com/GikaBites/Ardea/discussions)
+or support@ardeasecurity.com.
+
+## What it does
+
 Ardea pulls new Elastic Security detection alerts, has a local LLM (in Ollama) investigate each one with
 read-only SIEM queries, and publishes a verdict with the evidence behind it in a web UI:
 
@@ -18,7 +41,7 @@ access, suspected prompt injection and thin evidence always go to a person.
 
 ![Ardea alert view: a true positive with findings, evidence references and recommended actions](img/screenshot.png)
 
-_The demo, with sample alerts. The verdicts shown are examples, not real results._
+_Also from the demo with sample alerts._
 
 **Install on your own server** (Linux with Docker Compose v2): see [Installation](#installation), or run
 `curl -fsSL https://raw.githubusercontent.com/GikaBites/Ardea/main/install.sh | bash`.
