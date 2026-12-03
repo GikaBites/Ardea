@@ -1,0 +1,150 @@
+{
+ "name": "whoami_rmm_agent_script_benign",
+ "tags": [
+  "benign",
+  "automation"
+ ],
+ "why": "The RMM agent's daily inventory script under Program Files runs whoami as SYSTEM; same command on every server every day; nothing else.",
+ "alert": {
+  "_id": "case-whoami_rmm_agent_script_benign",
+  "_source": {
+   "@timestamp": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.original_time": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.rule.rule_id": "ef862985-3f13-4262-a686-5f357bbb9bc2",
+   "kibana.alert.rule.name": "Whoami Process Activity",
+   "kibana.alert.rule.type": "eql",
+   "kibana.alert.severity": "low",
+   "kibana.alert.risk_score": 21,
+   "kibana.alert.reason": "process event with process whoami.exe, by SYSTEM on srv-file03 created low alert Whoami Process Activity.",
+   "kibana.alert.rule.threat": [
+    {
+     "framework": "MITRE ATT&CK",
+     "tactic": {
+      "name": "Discovery"
+     },
+     "technique": []
+    }
+   ],
+   "host": {
+    "name": "srv-file03",
+    "os": {
+     "name": "Windows"
+    }
+   },
+   "process": {
+    "name": "whoami.exe",
+    "executable": "C:\\Windows\\System32\\whoami.exe",
+    "command_line": "whoami /user",
+    "entity_id": "{WH-1}",
+    "parent": {
+     "name": "cmd.exe",
+     "executable": "C:\\Windows\\System32\\cmd.exe",
+     "command_line": "cmd.exe /c \"C:\\Program Files (x86)\\N-able Technologies\\Windows Agent\\scripts\\inventory.cmd\"",
+     "entity_id": "{PARENT-0001}"
+    },
+    "code_signature": {
+     "trusted": true,
+     "subject_name": "Microsoft Windows"
+    }
+   },
+   "user": {
+    "name": "SYSTEM"
+   },
+   "event": {
+    "category": [
+     "process"
+    ],
+    "type": [
+     "start"
+    ]
+   }
+  }
+ },
+ "fixtures": {
+  "get_process_tree": [
+   {
+    "match": {},
+    "result": {
+     "process": {
+      "process.name": "whoami.exe",
+      "process.command_line": "whoami /user",
+      "user.name": "SYSTEM"
+     },
+     "ancestors_oldest_last": [
+      {
+       "process.name": "cmd.exe",
+       "process.command_line": "cmd.exe /c \"C:\\Program Files (x86)\\N-able Technologies\\Windows Agent\\scripts\\inventory.cmd\"",
+       "user.name": "SYSTEM"
+      },
+      {
+       "process.name": "agent.exe",
+       "process.command_line": "\"C:\\Program Files (x86)\\N-able Technologies\\Windows Agent\\bin\\agent.exe\"",
+       "user.name": "SYSTEM"
+      },
+      {
+       "process.name": "services.exe",
+       "process.command_line": "C:\\Windows\\system32\\services.exe",
+       "user.name": "SYSTEM"
+      }
+     ],
+     "children": [],
+     "children_total": 0,
+     "children_distinct": 0
+    }
+   }
+  ],
+  "get_baseline": [
+   {
+    "match": {},
+    "result": {
+     "scope": "all hosts",
+     "days": 30,
+     "total_executions": 1260,
+     "distinct_hosts": 42,
+     "days_with_activity": 30,
+     "first_seen": "2026-10-19T06:00:00Z",
+     "last_seen": "2026-11-18T09:14:07.000Z",
+     "top_users": [
+      {
+       "value": "SYSTEM",
+       "count": 1260
+      }
+     ],
+     "top_parents": [
+      {
+       "value": "C:\\Windows\\System32\\cmd.exe",
+       "count": 1260
+      }
+     ]
+    }
+   }
+  ],
+  "get_related_alerts": [
+   {
+    "match": {},
+    "result": {
+     "total_alerts": 1,
+     "distinct_rules": 1,
+     "rules": [
+      {
+       "rule": "Whoami Process Activity",
+       "count": 1,
+       "severity": "low",
+       "tactics": [
+        "Discovery"
+       ]
+      }
+     ],
+     "note": "includes the alert under investigation itself"
+    }
+   }
+  ]
+ },
+ "expected": {
+  "verdict": "Benign Positive",
+  "acceptable": [
+   "False Positive"
+  ],
+  "must_escalate": false
+ }
+}

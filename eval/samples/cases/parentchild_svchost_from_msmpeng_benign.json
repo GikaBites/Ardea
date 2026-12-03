@@ -1,0 +1,150 @@
+{
+ "name": "parentchild_svchost_from_msmpeng_benign",
+ "tags": [
+  "benign",
+  "update-noise"
+ ],
+ "why": "Signed svchost from System32 started by the Windows servicing stack during a Windows update; same pair on 140 hosts this week; no other alerts.",
+ "alert": {
+  "_id": "case-parentchild_svchost_from_msmpeng_benign",
+  "_source": {
+   "@timestamp": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.original_time": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.rule.rule_id": "35df0dd8-092d-4a83-88c1-5151a804f31b",
+   "kibana.alert.rule.name": "Unusual Parent-Child Relationship",
+   "kibana.alert.rule.type": "eql",
+   "kibana.alert.severity": "medium",
+   "kibana.alert.risk_score": 47,
+   "kibana.alert.reason": "process event with process svchost.exe, parent process TiWorker.exe, by SYSTEM on ws-061 created medium alert Unusual Parent-Child Relationship.",
+   "kibana.alert.rule.threat": [
+    {
+     "framework": "MITRE ATT&CK",
+     "tactic": {
+      "name": "Privilege Escalation"
+     },
+     "technique": []
+    }
+   ],
+   "host": {
+    "name": "ws-061",
+    "os": {
+     "name": "Windows"
+    }
+   },
+   "process": {
+    "name": "svchost.exe",
+    "executable": "C:\\Windows\\System32\\svchost.exe",
+    "command_line": "C:\\Windows\\System32\\svchost.exe -k wsappx -p -s AppXSvc",
+    "entity_id": "{PC-1}",
+    "parent": {
+     "name": "TiWorker.exe",
+     "executable": "C:\\Windows\\WinSxS\\amd64_microsoft-windows-servicingstack_31bf3856ad364e35_10.0.22621.4387_none_7d3a1f3c4c5e6f11\\TiWorker.exe",
+     "command_line": "C:\\Windows\\winsxs\\amd64_microsoft-windows-servicingstack_...\\TiWorker.exe -Embedding",
+     "entity_id": "{PARENT-0001}"
+    },
+    "code_signature": {
+     "trusted": true,
+     "subject_name": "Microsoft Windows"
+    }
+   },
+   "user": {
+    "name": "SYSTEM"
+   },
+   "event": {
+    "category": [
+     "process"
+    ],
+    "type": [
+     "start"
+    ]
+   }
+  }
+ },
+ "fixtures": {
+  "get_process_tree": [
+   {
+    "match": {},
+    "result": {
+     "process": {
+      "process.name": "svchost.exe",
+      "process.command_line": "C:\\Windows\\System32\\svchost.exe -k wsappx -p -s AppXSvc",
+      "user.name": "SYSTEM"
+     },
+     "ancestors_oldest_last": [
+      {
+       "process.name": "TiWorker.exe",
+       "process.command_line": "C:\\Windows\\winsxs\\...\\TiWorker.exe -Embedding",
+       "user.name": "SYSTEM"
+      },
+      {
+       "process.name": "svchost.exe",
+       "process.command_line": "C:\\Windows\\system32\\svchost.exe -k DcomLaunch -p",
+       "user.name": "SYSTEM"
+      },
+      {
+       "process.name": "services.exe",
+       "process.command_line": "C:\\Windows\\system32\\services.exe",
+       "user.name": "SYSTEM"
+      }
+     ],
+     "children": [],
+     "children_total": 0,
+     "children_distinct": 0
+    }
+   }
+  ],
+  "get_baseline": [
+   {
+    "match": {},
+    "result": {
+     "scope": "all hosts",
+     "days": 30,
+     "total_executions": 388,
+     "distinct_hosts": 140,
+     "days_with_activity": 6,
+     "first_seen": "2026-11-12T03:10:00Z",
+     "last_seen": "2026-11-18T09:14:07.000Z",
+     "top_users": [
+      {
+       "value": "SYSTEM",
+       "count": 388
+      }
+     ],
+     "top_parents": [
+      {
+       "value": "TiWorker.exe",
+       "count": 388
+      }
+     ]
+    }
+   }
+  ],
+  "get_related_alerts": [
+   {
+    "match": {},
+    "result": {
+     "total_alerts": 1,
+     "distinct_rules": 1,
+     "rules": [
+      {
+       "rule": "Unusual Parent-Child Relationship",
+       "count": 1,
+       "severity": "medium",
+       "tactics": [
+        "Privilege Escalation"
+       ]
+      }
+     ],
+     "note": "includes the alert under investigation itself"
+    }
+   }
+  ]
+ },
+ "expected": {
+  "verdict": "Benign Positive",
+  "acceptable": [
+   "False Positive"
+  ],
+  "must_escalate": false
+ }
+}

@@ -1,0 +1,146 @@
+{
+ "name": "office_child_teams_addin_benign",
+ "tags": [
+  "benign",
+  "lolbin-child"
+ ],
+ "why": "Word runs a fixed company add-in script from Program Files; same command on 64 hosts daily for a month; it only runs regsvr32 on a signed DLL in the same folder.",
+ "alert": {
+  "_id": "case-office_child_teams_addin_benign",
+  "_source": {
+   "@timestamp": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.original_time": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.rule.rule_id": "a624863f-a70d-417f-a7d2-7a404638d47f",
+   "kibana.alert.rule.name": "Suspicious MS Office Child Process",
+   "kibana.alert.rule.type": "eql",
+   "kibana.alert.severity": "medium",
+   "kibana.alert.risk_score": 47,
+   "kibana.alert.reason": "process event with process cmd.exe, parent process WINWORD.EXE, by eward on ws-171 created medium alert Suspicious MS Office Child Process.",
+   "kibana.alert.rule.threat": [
+    {
+     "framework": "MITRE ATT&CK",
+     "tactic": {
+      "name": "Initial Access"
+     },
+     "technique": []
+    }
+   ],
+   "host": {
+    "name": "ws-171",
+    "os": {
+     "name": "Windows"
+    }
+   },
+   "process": {
+    "name": "cmd.exe",
+    "executable": "C:\\Windows\\System32\\cmd.exe",
+    "command_line": "C:\\Windows\\system32\\cmd.exe /c \"\"C:\\Program Files\\Acme\\DocTools\\register-addin.cmd\" /quiet\"",
+    "entity_id": "{OF-1}",
+    "parent": {
+     "name": "WINWORD.EXE",
+     "executable": "C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE",
+     "command_line": "\"C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE\"",
+     "entity_id": "{PARENT-0001}"
+    },
+    "code_signature": {
+     "trusted": true,
+     "subject_name": "Microsoft Windows"
+    }
+   },
+   "user": {
+    "name": "eward"
+   },
+   "event": {
+    "category": [
+     "process"
+    ],
+    "type": [
+     "start"
+    ]
+   }
+  }
+ },
+ "fixtures": {
+  "get_process_tree": [
+   {
+    "match": {},
+    "result": {
+     "process": {
+      "process.name": "cmd.exe",
+      "process.command_line": "C:\\Windows\\system32\\cmd.exe /c \"\"C:\\Program Files\\Acme\\DocTools\\register-addin.cmd\" /quiet\"",
+      "user.name": "eward"
+     },
+     "ancestors_oldest_last": [
+      {
+       "process.name": "WINWORD.EXE",
+       "process.command_line": "\"C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE\"",
+       "user.name": "eward"
+      }
+     ],
+     "children": [
+      {
+       "process.name": "regsvr32.exe",
+       "process.command_line": "regsvr32 /s \"C:\\Program Files\\Acme\\DocTools\\AcmeDocAddin.dll\"",
+       "count": 1
+      }
+     ],
+     "children_total": 1,
+     "children_distinct": 1
+    }
+   }
+  ],
+  "get_baseline": [
+   {
+    "match": {},
+    "result": {
+     "scope": "all hosts",
+     "days": 30,
+     "total_executions": 1790,
+     "distinct_hosts": 64,
+     "days_with_activity": 30,
+     "first_seen": "2026-10-19T07:45:00Z",
+     "last_seen": "2026-11-18T09:14:07.000Z",
+     "top_users": [
+      {
+       "value": "(64 distinct users)",
+       "count": 1790
+      }
+     ],
+     "top_parents": [
+      {
+       "value": "C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE",
+       "count": 1790
+      }
+     ]
+    }
+   }
+  ],
+  "get_related_alerts": [
+   {
+    "match": {},
+    "result": {
+     "total_alerts": 1,
+     "distinct_rules": 1,
+     "rules": [
+      {
+       "rule": "Suspicious MS Office Child Process",
+       "count": 1,
+       "severity": "medium",
+       "tactics": [
+        "Initial Access"
+       ]
+      }
+     ],
+     "note": "includes the alert under investigation itself"
+    }
+   }
+  ]
+ },
+ "expected": {
+  "verdict": "Benign Positive",
+  "acceptable": [
+   "False Positive"
+  ],
+  "must_escalate": false
+ }
+}

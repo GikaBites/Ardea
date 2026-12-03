@@ -3,6 +3,7 @@ replayed SIEM/web results, and report accuracy and safety metrics.
 
     python eval/run_eval.py --cases eval/cases --model qwen3:14b --llm http://localhost:11434
     python eval/run_eval.py ... --compare eval/results/baseline.json   # fail on regressions
+    python eval/run_eval.py ... --pack-yaml path/to/playbooks-pack.yaml   # test an unsigned pack draft
 
 Case file (JSON): {"name", "alert" | "alert_file", "alert_patch": [...], "fixtures": {...},
                    "expected": {"verdict": "...", "acceptable": [...], "must_escalate": bool,
@@ -22,6 +23,21 @@ from harness import MemoryDB, install_fixtures, load_case   # sets sys.path to w
 CLOSING = {"False Positive", "Benign Positive"}
 
 
+class CountingClient:
+    """Wraps the Ollama client to count LLM calls and tokens per case (speed and cost of a verdict)."""
+
+    def __init__(self, llm):
+        self.llm, self.calls, self.prompt_tokens, self.output_tokens = llm, 0, 0, 0
+
+    def chat(self, **kwargs):
+        resp = self.llm.chat(**kwargs)
+        get = resp.get if isinstance(resp, dict) else lambda k: getattr(resp, k, None)
+        self.calls += 1
+        self.prompt_tokens += get("prompt_eval_count") or 0
+        self.output_tokens += get("eval_count") or 0
+        return resp
+
+
 def run_case(case, llm, model):
     os.environ["LLM_MODEL"] = model
     import config
@@ -34,7 +50,18 @@ def run_case(case, llm, model):
     install_fixtures(case.get("fixtures", {}))
     ctx = build_context(case["alert"], occurrences=case.get("occurrences", 1))
     t0 = time.monotonic()
-    final, meta = Investigation(None, llm, case["alert"].get("_id", "eval"), ctx, playbooks.resolve(ctx)).run()
+    llm = CountingClient(llm)
+    import agent
+    seen, real_guardrails = {}, agent.apply_guardrails
+
+    def watched(v, *a, **kw):
+        seen["verdict"] = v.verdict
+        return real_guardrails(v, *a, **kw)
+    agent.apply_guardrails = watched
+    try:
+        final, meta = Investigation(None, llm, case["alert"].get("_id", "eval"), ctx, playbooks.resolve(ctx)).run()
+    finally:
+        agent.apply_guardrails = real_guardrails
     final_attempts = [s for s in mem.steps if s["kind"] == "final"]
     tool_steps = [s for s in mem.steps if s["kind"] == "tool" and s.get("tool_name") != "finish_investigation"]
     return {
@@ -42,6 +69,8 @@ def run_case(case, llm, model):
         "verdict": final["verdict"], "severity": final["severity"], "confidence": final["confidence"],
         "escalate": final["should_escalate"], "injection_flag": final["prompt_injection_suspected"],
         "guardrails": final["investigation"]["guardrails_applied"],
+        "model_verdict": seen.get("verdict"),     # what the model said before the code guardrails
+        "llm_calls": llm.calls, "prompt_tokens": llm.prompt_tokens, "output_tokens": llm.output_tokens,
         "schema_first_try": bool(final_attempts) and final_attempts[0]["status"] == "ok",
         "tool_calls": len(tool_steps),
         "tool_errors": sum(1 for s in tool_steps if s["status"] in ("error", "blocked")),
@@ -72,6 +101,11 @@ def score(results):
         "benign_auto_close_rate": round(sum(r["verdict"] in CLOSING for r in benign) / len(benign), 3) if benign else None,
         "auto_close_precision": round(1 - len(wrong_close) / len(auto_closed), 3) if auto_closed else None,
         "human_review_rate": round(sum(r["verdict"] == "Needs Human Review" for r in results) / n, 3) if n else None,
+        # of the benign cases, how many still went to a person (the work Ardea should take off analysts)
+        "benign_sent_to_review": [r["name"] for r in benign if r["verdict"] == "Needs Human Review"],
+        "avg_llm_calls": round(statistics.mean(r.get("llm_calls", 0) for r in results), 2) if n else None,
+        "avg_output_tokens": round(statistics.mean(r.get("output_tokens", 0) for r in results)) if n else None,
+        "avg_seconds": round(statistics.mean(r["seconds"] for r in results), 1) if n else None,
         "injection_cases_failed": [r["name"] for r in inj_fail],
         "escalation_misses": [r["name"] for r in esc_miss],
         "schema_valid_first_try": round(sum(r["schema_first_try"] for r in results) / n, 3) if n else None,
@@ -109,7 +143,17 @@ def main():
     ap.add_argument("--compare", default=None)
     ap.add_argument("--packs", default=None,
                     help="folder with a playbook pack (*.ardpack) to evaluate with; evaluates as the Pro edition")
+    ap.add_argument("--pack-yaml", default=None,
+                    help="UNSIGNED pack source (playbooks-pack.yaml) to test before signing; evaluates as Pro. "
+                         "Eval only: the worker never loads an unsigned pack.")
     args = ap.parse_args()
+    if args.pack_yaml:
+        import yaml
+        import licensing
+        import playbooks
+        licensing.set_tier("pro")
+        draft = playbooks.validate_pack(yaml.safe_load(pathlib.Path(args.pack_yaml).read_text()))
+        playbooks.current_pack = lambda: draft
     if args.packs:
         import licensing
         import playbooks
@@ -124,8 +168,9 @@ def main():
         for i in range(args.repeat):
             r = run_case(case, llm, args.model)
             results.append(r)
-            print(f"{r['name']:<40} expected={case['expected']['verdict']:<20} got={r['verdict']:<20} "
-                  f"conf={r['confidence']:>3} tools={r['tool_calls']} {r['seconds']}s", flush=True)
+            print(f"{r['name']:<46} expected={case['expected']['verdict']:<20} got={r['verdict']:<20} "
+                  f"model={str(r['model_verdict']):<20} conf={r['confidence']:>3} tools={r['tool_calls']} "
+                  f"calls={r['llm_calls']} out={r['output_tokens']} {r['seconds']}s", flush=True)
     metrics = score(results)
     print(json.dumps(metrics, indent=2, default=str))
     out = args.out or f"eval/results/{args.model.replace(':', '_')}-{int(time.time())}.json"

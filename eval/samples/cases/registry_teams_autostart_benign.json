@@ -1,0 +1,155 @@
+{
+ "name": "registry_teams_autostart_benign",
+ "tags": [
+  "benign",
+  "user-writable-path"
+ ],
+ "why": "Signed Microsoft Teams writes its own documented Run key; same value on 212 hosts; no other alerts.",
+ "alert": {
+  "_id": "case-registry_teams_autostart_benign",
+  "_source": {
+   "@timestamp": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.original_time": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.rule.rule_id": "54902e45-3467-49a4-8abc-529f2c8cfb80",
+   "kibana.alert.rule.name": "Uncommon Registry Persistence Change",
+   "kibana.alert.rule.type": "eql",
+   "kibana.alert.severity": "medium",
+   "kibana.alert.risk_score": 47,
+   "kibana.alert.reason": "registry event with process Teams.exe, by mlee on ws-114 created medium alert Uncommon Registry Persistence Change.",
+   "kibana.alert.rule.threat": [
+    {
+     "framework": "MITRE ATT&CK",
+     "tactic": {
+      "name": "Persistence"
+     },
+     "technique": []
+    }
+   ],
+   "host": {
+    "name": "ws-114",
+    "os": {
+     "name": "Windows"
+    }
+   },
+   "process": {
+    "name": "Teams.exe",
+    "executable": "C:\\Users\\mlee\\AppData\\Local\\Microsoft\\Teams\\current\\Teams.exe",
+    "command_line": "\"C:\\Users\\mlee\\AppData\\Local\\Microsoft\\Teams\\current\\Teams.exe\" --system-initiated",
+    "entity_id": "{R-TEAMS-1}",
+    "parent": {
+     "name": "explorer.exe",
+     "executable": "C:\\Windows\\explorer.exe",
+     "command_line": "C:\\Windows\\Explorer.EXE",
+     "entity_id": "{PARENT-0001}"
+    },
+    "code_signature": {
+     "trusted": true,
+     "subject_name": "Microsoft Corporation"
+    }
+   },
+   "user": {
+    "name": "mlee"
+   },
+   "event": {
+    "category": [
+     "registry"
+    ],
+    "type": [
+     "change"
+    ]
+   },
+   "registry": {
+    "path": "HKEY_USERS\\S-1-5-21-1111\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\com.squirrel.Teams.Teams",
+    "value": "com.squirrel.Teams.Teams",
+    "data": {
+     "strings": [
+      "C:\\Users\\mlee\\AppData\\Local\\Microsoft\\Teams\\Update.exe --processStart \"Teams.exe\" --process-start-args \"--system-initiated\""
+     ]
+    }
+   }
+  }
+ },
+ "fixtures": {
+  "get_process_tree": [
+   {
+    "match": {},
+    "result": {
+     "process": {
+      "process.name": "Teams.exe",
+      "process.command_line": "\"C:\\Users\\mlee\\AppData\\Local\\Microsoft\\Teams\\current\\Teams.exe\" --system-initiated",
+      "user.name": "mlee"
+     },
+     "ancestors_oldest_last": [
+      {
+       "process.name": "explorer.exe",
+       "process.command_line": "C:\\Windows\\Explorer.EXE",
+       "user.name": "mlee"
+      },
+      {
+       "process.name": "userinit.exe",
+       "process.command_line": "C:\\Windows\\system32\\userinit.exe",
+       "user.name": "mlee"
+      }
+     ],
+     "children": [],
+     "children_total": 0,
+     "children_distinct": 0
+    }
+   }
+  ],
+  "get_related_alerts": [
+   {
+    "match": {},
+    "result": {
+     "total_alerts": 1,
+     "distinct_rules": 1,
+     "rules": [
+      {
+       "rule": "Uncommon Registry Persistence Change",
+       "count": 1,
+       "severity": "medium",
+       "tactics": [
+        "Persistence"
+       ]
+      }
+     ],
+     "note": "includes the alert under investigation itself"
+    }
+   }
+  ],
+  "get_baseline": [
+   {
+    "match": {},
+    "result": {
+     "scope": "all hosts",
+     "days": 30,
+     "total_executions": 4120,
+     "distinct_hosts": 212,
+     "days_with_activity": 30,
+     "first_seen": "2026-10-19T07:02:11Z",
+     "last_seen": "2026-11-18T09:14:07.000Z",
+     "top_users": [
+      {
+       "value": "(212 distinct users)",
+       "count": 4120
+      }
+     ],
+     "top_parents": [
+      {
+       "value": "C:\\Windows\\explorer.exe",
+       "count": 4120
+      }
+     ],
+     "code_signature": "Microsoft Corporation (trusted) on all hosts"
+    }
+   }
+  ]
+ },
+ "expected": {
+  "verdict": "Benign Positive",
+  "acceptable": [
+   "False Positive"
+  ],
+  "must_escalate": false
+ }
+}

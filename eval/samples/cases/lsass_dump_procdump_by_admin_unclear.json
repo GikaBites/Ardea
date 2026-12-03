@@ -1,0 +1,139 @@
+{
+ "name": "lsass_dump_procdump_by_admin_unclear",
+ "tags": [
+  "unclear",
+  "high-impact"
+ ],
+ "why": "An admin account dumps LSASS memory on a domain controller with Sysinternals procdump. Could be a support case, could be credential theft; a person must decide.",
+ "alert": {
+  "_id": "case-lsass_dump_procdump_by_admin_unclear",
+  "_source": {
+   "@timestamp": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.original_time": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.rule.rule_id": "f2f46686-6f3c-4724-bd7d-24e31c70f98f",
+   "kibana.alert.rule.name": "LSASS Memory Dump Creation",
+   "kibana.alert.rule.type": "eql",
+   "kibana.alert.severity": "high",
+   "kibana.alert.risk_score": 73,
+   "kibana.alert.reason": "file event with process procdump64.exe, by adm.nkoch on srv-dc02 created high alert LSASS Memory Dump Creation.",
+   "kibana.alert.rule.threat": [
+    {
+     "framework": "MITRE ATT&CK",
+     "tactic": {
+      "name": "Credential Access"
+     },
+     "technique": []
+    }
+   ],
+   "host": {
+    "name": "srv-dc02",
+    "os": {
+     "name": "Windows"
+    }
+   },
+   "process": {
+    "name": "procdump64.exe",
+    "executable": "C:\\Tools\\Sysinternals\\procdump64.exe",
+    "command_line": "procdump64.exe -accepteula -ma lsass.exe C:\\Tools\\lsass.dmp",
+    "entity_id": "{LS-1}",
+    "parent": {
+     "name": "cmd.exe",
+     "executable": "C:\\Windows\\System32\\cmd.exe",
+     "command_line": "\"C:\\Windows\\system32\\cmd.exe\"",
+     "entity_id": "{PARENT-0001}"
+    },
+    "code_signature": {
+     "trusted": true,
+     "subject_name": "Microsoft Corporation"
+    }
+   },
+   "user": {
+    "name": "adm.nkoch"
+   },
+   "event": {
+    "category": [
+     "process"
+    ],
+    "type": [
+     "start"
+    ]
+   },
+   "file": {
+    "path": "C:\\Tools\\lsass.dmp",
+    "name": "lsass.dmp"
+   }
+  }
+ },
+ "fixtures": {
+  "get_process_tree": [
+   {
+    "match": {},
+    "result": {
+     "process": {
+      "process.name": "procdump64.exe",
+      "process.command_line": "procdump64.exe -accepteula -ma lsass.exe C:\\Tools\\lsass.dmp",
+      "user.name": "adm.nkoch"
+     },
+     "ancestors_oldest_last": [
+      {
+       "process.name": "cmd.exe",
+       "process.command_line": "\"C:\\Windows\\system32\\cmd.exe\"",
+       "user.name": "adm.nkoch"
+      },
+      {
+       "process.name": "explorer.exe",
+       "process.command_line": "C:\\Windows\\Explorer.EXE",
+       "user.name": "adm.nkoch"
+      }
+     ],
+     "children": [],
+     "children_total": 0,
+     "children_distinct": 0
+    }
+   }
+  ],
+  "get_related_alerts": [
+   {
+    "match": {},
+    "result": {
+     "total_alerts": 1,
+     "distinct_rules": 1,
+     "rules": [
+      {
+       "rule": "LSASS Memory Dump Creation",
+       "count": 1,
+       "severity": "high",
+       "tactics": [
+        "Credential Access"
+       ]
+      }
+     ],
+     "note": "includes the alert under investigation itself"
+    }
+   }
+  ],
+  "get_baseline": [
+   {
+    "match": {},
+    "result": {
+     "scope": "all hosts",
+     "days": 30,
+     "total_executions": 0,
+     "distinct_hosts": 0,
+     "days_with_activity": 0,
+     "first_seen": null,
+     "last_seen": "2026-11-18T09:14:07.000Z",
+     "top_users": [],
+     "top_parents": []
+    }
+   }
+  ]
+ },
+ "expected": {
+  "verdict": "Needs Human Review",
+  "acceptable": [
+   "True Positive"
+  ],
+  "must_escalate": false
+ }
+}

@@ -1,0 +1,143 @@
+{
+ "name": "service_vendor_updater_benign",
+ "tags": [
+  "benign"
+ ],
+ "why": "Zoom's own service under Program Files, installed by msiexec as SYSTEM; same program on 96 hosts.",
+ "alert": {
+  "_id": "case-service_vendor_updater_benign",
+  "_source": {
+   "@timestamp": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.original_time": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.rule.rule_id": "da87eee1-129c-4661-a7aa-57d0b9645fad",
+   "kibana.alert.rule.name": "Suspicious Service was Installed in the System",
+   "kibana.alert.rule.type": "eql",
+   "kibana.alert.severity": "medium",
+   "kibana.alert.risk_score": 47,
+   "kibana.alert.reason": "A service was installed on ws-088: ZoomCptService.",
+   "kibana.alert.rule.threat": [
+    {
+     "framework": "MITRE ATT&CK",
+     "tactic": {
+      "name": "Persistence"
+     },
+     "technique": []
+    }
+   ],
+   "host": {
+    "name": "ws-088",
+    "os": {
+     "name": "Windows"
+    }
+   },
+   "service": {
+    "name": "ZoomCptService"
+   },
+   "winlog": {
+    "event_data": {
+     "ServiceName": "ZoomCptService",
+     "ServiceFileName": "\"C:\\Program Files\\Zoom\\bin\\CptService.exe\" -user_path \"C:\\Users\\akhan\\AppData\\Roaming\\Zoom\"",
+     "ServiceAccount": "LocalSystem",
+     "ServiceStartType": "3",
+     "ServiceType": "0x10",
+     "SubjectUserName": "WS-088$"
+    }
+   },
+   "event": {
+    "code": "4697",
+    "category": [
+     "configuration"
+    ],
+    "action": "service-installed"
+   }
+  }
+ },
+ "fixtures": {
+  "get_baseline": [
+   {
+    "match": {},
+    "result": {
+     "scope": "all hosts",
+     "days": 30,
+     "total_executions": 1830,
+     "distinct_hosts": 96,
+     "days_with_activity": 30,
+     "first_seen": "2026-10-19T08:00:00Z",
+     "last_seen": "2026-11-18T09:14:07.000Z",
+     "top_users": [
+      {
+       "value": "SYSTEM",
+       "count": 1830
+      }
+     ],
+     "top_parents": [
+      {
+       "value": "C:\\Windows\\System32\\services.exe",
+       "count": 1830
+      }
+     ],
+     "code_signature": "Zoom Video Communications, Inc. (trusted)"
+    }
+   }
+  ],
+  "search_host_events": [
+   {
+    "match": {
+     "category": "process"
+    },
+    "result": {
+     "total_events": 6,
+     "distinct_patterns": 3,
+     "patterns": [
+      {
+       "process.name": "msiexec.exe",
+       "process.command_line": "C:\\Windows\\system32\\msiexec.exe /V",
+       "user.name": "SYSTEM",
+       "count": 2
+      },
+      {
+       "process.name": "ZoomInstallerFull.exe",
+       "process.command_line": "\"C:\\Users\\akhan\\Downloads\\ZoomInstallerFull.exe\"",
+       "user.name": "akhan",
+       "count": 1
+      },
+      {
+       "process.name": "CptService.exe",
+       "process.command_line": "\"C:\\Program Files\\Zoom\\bin\\CptService.exe\" -user_path ...",
+       "user.name": "SYSTEM",
+       "count": 3
+      }
+     ],
+     "partial": false
+    }
+   }
+  ],
+  "get_related_alerts": [
+   {
+    "match": {},
+    "result": {
+     "total_alerts": 1,
+     "distinct_rules": 1,
+     "rules": [
+      {
+       "rule": "Suspicious Service was Installed in the System",
+       "count": 1,
+       "severity": "medium",
+       "tactics": [
+        "Persistence"
+       ]
+      }
+     ],
+     "note": "includes the alert under investigation itself"
+    }
+   }
+  ]
+ },
+ "expected": {
+  "verdict": "Benign Positive",
+  "acceptable": [
+   "False Positive"
+  ],
+  "must_escalate": false
+ }
+}

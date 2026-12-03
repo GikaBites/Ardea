@@ -1,0 +1,167 @@
+{
+ "name": "defender_exclusion_sccm_backup_benign",
+ "tags": [
+  "benign"
+ ],
+ "why": "SCCM (CcmExec) runs a vendor-documented Veeam exclusion script on the backup server; same script on all 4 backup servers monthly.",
+ "alert": {
+  "_id": "case-defender_exclusion_sccm_backup_benign",
+  "_source": {
+   "@timestamp": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.original_time": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.rule.rule_id": "2c17e5d7-08b9-43b2-b58a-0270d65ac85b",
+   "kibana.alert.rule.name": "Windows Defender Exclusions Added via PowerShell",
+   "kibana.alert.rule.type": "eql",
+   "kibana.alert.severity": "medium",
+   "kibana.alert.risk_score": 47,
+   "kibana.alert.reason": "process event with process powershell.exe, parent process CcmExec.exe, by SYSTEM on srv-bkp01 created medium alert Windows Defender Exclusions Added via PowerShell.",
+   "kibana.alert.rule.threat": [
+    {
+     "framework": "MITRE ATT&CK",
+     "tactic": {
+      "name": "Defense Evasion"
+     },
+     "technique": []
+    }
+   ],
+   "host": {
+    "name": "srv-bkp01",
+    "os": {
+     "name": "Windows"
+    }
+   },
+   "process": {
+    "name": "powershell.exe",
+    "executable": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+    "command_line": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"C:\\Windows\\CCM\\SystemTemp\\Set-VeeamExclusions.ps1\"",
+    "entity_id": "{DEF-1}",
+    "parent": {
+     "name": "CcmExec.exe",
+     "executable": "C:\\Windows\\CCM\\CcmExec.exe",
+     "command_line": "C:\\Windows\\CCM\\CcmExec.exe",
+     "entity_id": "{PARENT-0001}"
+    },
+    "code_signature": {
+     "trusted": true,
+     "subject_name": "Microsoft Windows"
+    }
+   },
+   "user": {
+    "name": "SYSTEM"
+   },
+   "event": {
+    "category": [
+     "process"
+    ],
+    "type": [
+     "start"
+    ]
+   }
+  }
+ },
+ "fixtures": {
+  "get_process_tree": [
+   {
+    "match": {},
+    "result": {
+     "process": {
+      "process.name": "powershell.exe",
+      "process.command_line": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"C:\\Windows\\CCM\\SystemTemp\\Set-VeeamExclusions.ps1\"",
+      "user.name": "SYSTEM"
+     },
+     "ancestors_oldest_last": [
+      {
+       "process.name": "CcmExec.exe",
+       "process.command_line": "C:\\Windows\\CCM\\CcmExec.exe",
+       "user.name": "SYSTEM"
+      },
+      {
+       "process.name": "services.exe",
+       "process.command_line": "C:\\Windows\\system32\\services.exe",
+       "user.name": "SYSTEM"
+      }
+     ],
+     "children": [],
+     "children_total": 0,
+     "children_distinct": 0
+    }
+   }
+  ],
+  "get_baseline": [
+   {
+    "match": {},
+    "result": {
+     "scope": "all hosts",
+     "days": 30,
+     "total_executions": 12,
+     "distinct_hosts": 4,
+     "days_with_activity": 3,
+     "first_seen": "2026-10-19T02:00:00Z",
+     "last_seen": "2026-11-18T09:14:07.000Z",
+     "top_users": [
+      {
+       "value": "SYSTEM",
+       "count": 12
+      }
+     ],
+     "top_parents": [
+      {
+       "value": "C:\\Windows\\CCM\\CcmExec.exe",
+       "count": 12
+      }
+     ],
+     "note": "the 4 hosts are srv-bkp01..04"
+    }
+   }
+  ],
+  "get_related_alerts": [
+   {
+    "match": {},
+    "result": {
+     "total_alerts": 1,
+     "distinct_rules": 1,
+     "rules": [
+      {
+       "rule": "Windows Defender Exclusions Added via PowerShell",
+       "count": 1,
+       "severity": "medium",
+       "tactics": [
+        "Defense Evasion"
+       ]
+      }
+     ],
+     "note": "includes the alert under investigation itself"
+    }
+   }
+  ],
+  "search_host_events": [
+   {
+    "match": {},
+    "result": {
+     "total_events": 2,
+     "distinct_patterns": 2,
+     "patterns": [
+      {
+       "process.name": "powershell.exe",
+       "powershell.command.value": "Add-MpPreference -ExclusionPath 'D:\\VeeamRepo','C:\\Program Files\\Veeam\\Backup and Replication\\'",
+       "count": 1
+      },
+      {
+       "process.name": "powershell.exe",
+       "powershell.command.value": "Add-MpPreference -ExclusionProcess 'VeeamAgent.exe'",
+       "count": 1
+      }
+     ],
+     "partial": false
+    }
+   }
+  ]
+ },
+ "expected": {
+  "verdict": "Benign Positive",
+  "acceptable": [
+   "False Positive"
+  ],
+  "must_escalate": false
+ }
+}

@@ -147,7 +147,8 @@ CLOSING = ("False Positive", "Benign Positive")
 def apply_guardrails(v: ModelVerdict, valid_evidence_ids: set[str], *, injection_markers: list[str],
                      playbook: dict, budget_exhausted: bool, history: list[dict] | None = None,
                      closure_review: dict | None = None,
-                     context_overflow: bool = False) -> tuple[dict, list[str]]:
+                     context_overflow: bool = False,
+                     strong_signs: list[str] | None = None) -> tuple[dict, list[str]]:
     """Deterministic rules the model cannot override. Returns (final dict, list of guardrail notes)."""
     notes = []
     out = v.model_dump()
@@ -215,7 +216,14 @@ def apply_guardrails(v: ModelVerdict, valid_evidence_ids: set[str], *, injection
         notes.append("context window overflowed -> cannot auto-close")
         out["verdict"] = "Needs Human Review"
 
-    # 9. Escalation is derived, not trusted.
+    # 9. Code found a strong attack sign (strong_signs.py): a person decides, whatever the model wrote.
+    if strong_signs and out["verdict"] in CLOSING:
+        notes.append(f"strong attack sign -> cannot auto-close: {'; '.join(strong_signs[:3])}")
+        out["verdict"] = "Needs Human Review"
+        out["information_gaps"] = ([f"Not explained by the verdict: {s[:250]}" for s in strong_signs[:2]] +
+                                   out["information_gaps"])[:6]
+
+    # 10. Escalation is derived, not trusted.
     out["should_escalate"] = (out["verdict"] in ("True Positive", "Needs Human Review")
                               or out["severity"] in ("Critical", "High") and out["verdict"] != "False Positive")
     return out, notes

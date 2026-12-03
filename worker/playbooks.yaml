@@ -14,12 +14,23 @@ default:
   enrichment:
     - {tool: get_related_alerts, args: {entity_type: host, value: "{host}", hours_before: 48, hours_after: 6}}
     - {tool: get_baseline, args: {field: process.command_line, value: "{command_line}", days: 30}}
+    - {tool: get_process_tree, args: {process_entity_id: "{process_entity_id}", depth_up: 3}}
   guidance: |
-    1. Decide if this is routine: check baseline (E2). Long, regular history with the same parent and
-       user on this host usually means automation — but still check the parent chain.
-    2. If the parent is unexpected (Office, browser, script host, remote-access tool) get the process tree.
-    3. If there is network activity or a public IP, check it and consider web_search on the public IP/domain.
-    4. Look at related alerts (E1) for multi-stage activity on the same host/user.
+    No rule-specific playbook. Answer three questions from the evidence, then decide:
+    1. Who started it? Look at the parent chain (process tree). A deployment or management tool
+       (SCCM CcmExec, Intune, an RMM agent, msiexec, a signed vendor updater under Program Files), the
+       Task Scheduler or services.exe is the usual benign start. An Office app, a browser, a script host
+       (wscript, cscript, mshta), a web server worker (w3wp) or an unknown binary is not.
+    2. Is it normal here? The baseline shows how often the same command line ran, on how many hosts,
+       by which users and parents. A long, regular history with the same parent and account means
+       routine. First seen, one host only, or a new parent or account means unusual.
+    3. What else happened? Other alerts on the host or user in the hours around it point to a
+       multi-stage attack; none is a point towards routine.
+    Benign Positive: a known tool started the way it always is, with history, and nothing else odd.
+    True Positive: a download from a public IP, encoded or hidden commands, a program in a user folder
+    or Temp started by an Office app, browser or script host, protection turned off, or several other
+    alerts that fit one attacker goal.
+    If there is network activity or a public IP, check it; consider web_search on the public IP or domain.
 
 by_tactic:
   Credential Access:
@@ -86,6 +97,8 @@ by_rule_id:
       workstation; other alerts on the host. To see where copied files came from, use
       search_host_events category=file without path_prefix around the time of the writes; to find the
       logged-on user, use search_host_events category=authentication.
+      Strong signs (True Positive, not Benign): dozens of files or any archives/backups written to the
+      drive, or a USB drive on a server, above all outside working hours or with other alerts.
       E2/E3 can be empty because nothing happened or because the endpoint does not log those events;
       note that as an information gap. The low base risk still allows Benign Positive if nothing else is
       suspicious.
@@ -137,6 +150,29 @@ by_rule_id:
       SYSTEM on a server without an installer; the same tool appearing on several hosts within minutes;
       other alerts on the host before or after (discovery, credential access, lateral movement,
       defence evasion). Several of these together are a True Positive.
+      Unclear: a support tool installed as a service with unattended access (e.g. ScreenConnect
+      "e=Access", AnyDesk --set-password) on ONE host only, connecting to a relay or account that the
+      baseline does not show elsewhere. Your IT does not use it fleet-wide, so a person must confirm who
+      installed it: Needs Human Review, even when it is signed and nothing else looks wrong, unless
+      <environment_context> names that tool or relay as approved.
+
+  # Execution from Unusual Directory - Command Line
+  cff92c41-2225-4763-b4ce-6f71e5bda5e6:
+    enrichment:
+      - {tool: get_process_tree, args: {process_entity_id: "{process_entity_id}", depth_up: 3}}
+      - {tool: get_baseline, args: {field: process.command_line, value: "{command_line}", days: 30}}
+      - {tool: get_related_alerts, args: {entity_type: host, value: "{host}", hours_before: 48, hours_after: 6}}
+    guidance: |
+      A script host or command shell (cmd, powershell, wscript, rundll32, regsvr32, mshta ...) was given a
+      file in a folder where programs rarely live (C:\Users\Public, C:\PerfLogs, C:\Intel, odd
+      C:\Windows\ subfolders).
+      Benign: driver and software packages that unpack there (C:\Intel and C:\AMD for graphics drivers,
+      C:\Windows\Setup during Windows setup), started by SCCM/Intune/msiexec or a vendor installer as
+      SYSTEM, only starting signed vendor programs, and the same command on many hosts in the same days
+      (E2). Benign Positive.
+      Suspicious: a person's account, a parent that is an Office app, browser, script host or an unknown
+      binary; DLLs run with rundll32/regsvr32 from those folders; random file names; first seen on one
+      host; network connections or other alerts. Several together mean True Positive.
 
 by_rule_name:
   Component Object Model Hijacking:

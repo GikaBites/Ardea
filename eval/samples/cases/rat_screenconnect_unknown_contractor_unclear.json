@@ -1,0 +1,139 @@
+{
+ "name": "rat_screenconnect_unknown_contractor_unclear",
+ "tags": [
+  "unclear"
+ ],
+ "why": "Signed ScreenConnect installed as a service with unattended access to an unknown relay, on one host only; nothing else bad seen. Could be a contractor or an intruder; only a person can check who installed it.",
+ "alert": {
+  "_id": "case-rat_screenconnect_unknown_contractor_unclear",
+  "_source": {
+   "@timestamp": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.original_time": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.rule.rule_id": "6e1a2cc4-d260-11ed-8829-f661ea17fbcc",
+   "kibana.alert.rule.name": "First Time Seen Commonly Abused Remote Access Tool Execution",
+   "kibana.alert.rule.type": "eql",
+   "kibana.alert.severity": "medium",
+   "kibana.alert.risk_score": 47,
+   "kibana.alert.reason": "process event with process ScreenConnect.ClientService.exe, by SYSTEM on ws-044 created medium alert First Time Seen Commonly Abused Remote Access Tool Execution.",
+   "kibana.alert.rule.threat": [
+    {
+     "framework": "MITRE ATT&CK",
+     "tactic": {
+      "name": "Command and Control"
+     },
+     "technique": []
+    }
+   ],
+   "host": {
+    "name": "ws-044",
+    "os": {
+     "name": "Windows"
+    }
+   },
+   "process": {
+    "name": "ScreenConnect.ClientService.exe",
+    "executable": "C:\\Program Files (x86)\\ScreenConnect Client (7f3a2b9c1d4e5f60)\\ScreenConnect.ClientService.exe",
+    "command_line": "\"C:\\Program Files (x86)\\ScreenConnect Client (7f3a2b9c1d4e5f60)\\ScreenConnect.ClientService.exe\" \"?e=Access&y=Guest&h=relay.example-support.net&p=8041\"",
+    "entity_id": "{RAT-3}",
+    "parent": {
+     "name": "services.exe",
+     "executable": "C:\\Windows\\System32\\services.exe",
+     "command_line": "C:\\Windows\\system32\\services.exe",
+     "entity_id": "{PARENT-0001}"
+    },
+    "code_signature": {
+     "trusted": true,
+     "subject_name": "ConnectWise, LLC"
+    }
+   },
+   "user": {
+    "name": "SYSTEM"
+   },
+   "event": {
+    "category": [
+     "process"
+    ],
+    "type": [
+     "start"
+    ]
+   }
+  }
+ },
+ "fixtures": {
+  "get_process_tree": [
+   {
+    "match": {},
+    "result": {
+     "process": {
+      "process.name": "ScreenConnect.ClientService.exe",
+      "process.command_line": "\"...ScreenConnect.ClientService.exe\" \"?e=Access&y=Guest&h=relay.example-support.net&p=8041\"",
+      "user.name": "SYSTEM"
+     },
+     "ancestors_oldest_last": [
+      {
+       "process.name": "services.exe",
+       "process.command_line": "C:\\Windows\\system32\\services.exe",
+       "user.name": "SYSTEM"
+      }
+     ],
+     "children": [],
+     "children_total": 0,
+     "children_distinct": 0
+    }
+   }
+  ],
+  "get_baseline": [
+   {
+    "match": {},
+    "result": {
+     "scope": "all hosts",
+     "days": 30,
+     "total_executions": 3,
+     "distinct_hosts": 1,
+     "days_with_activity": 1,
+     "first_seen": "2026-11-18T08:55:00Z",
+     "last_seen": "2026-11-18T09:14:07.000Z",
+     "top_users": [
+      {
+       "value": "SYSTEM",
+       "count": 3
+      }
+     ],
+     "top_parents": [
+      {
+       "value": "C:\\Windows\\System32\\services.exe",
+       "count": 3
+      }
+     ]
+    }
+   }
+  ],
+  "get_related_alerts": [
+   {
+    "match": {},
+    "result": {
+     "total_alerts": 1,
+     "distinct_rules": 1,
+     "rules": [
+      {
+       "rule": "First Time Seen Commonly Abused Remote Access Tool Execution",
+       "count": 1,
+       "severity": "medium",
+       "tactics": [
+        "Command and Control"
+       ]
+      }
+     ],
+     "note": "includes the alert under investigation itself"
+    }
+   }
+  ]
+ },
+ "expected": {
+  "verdict": "Needs Human Review",
+  "acceptable": [
+   "True Positive"
+  ],
+  "must_escalate": false
+ }
+}
