@@ -1,0 +1,146 @@
+{
+ "name": "certutil_decode_certificate_by_admin_benign",
+ "tags": [
+  "benign",
+  "first-seen",
+  "admin"
+ ],
+ "why": "An IT admin decodes a base64 certificate into a .cer file in their own Documents from an interactive cmd; no download, nothing ran it, no other alerts.",
+ "alert": {
+  "_id": "case-certutil_decode_certificate_by_admin_benign",
+  "_source": {
+   "@timestamp": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.original_time": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.rule.rule_id": "fd70c98a-c410-42dc-a2e3-761c71848acf",
+   "kibana.alert.rule.name": "Suspicious CertUtil Commands",
+   "kibana.alert.rule.type": "eql",
+   "kibana.alert.severity": "medium",
+   "kibana.alert.risk_score": 47,
+   "kibana.alert.reason": "process event with process certutil.exe, by it.okane on ws-it05 created medium alert Suspicious CertUtil Commands.",
+   "kibana.alert.rule.threat": [
+    {
+     "framework": "MITRE ATT&CK",
+     "tactic": {
+      "name": "Defense Evasion"
+     },
+     "technique": []
+    }
+   ],
+   "host": {
+    "name": "ws-it05",
+    "os": {
+     "name": "Windows"
+    }
+   },
+   "process": {
+    "name": "certutil.exe",
+    "executable": "C:\\Windows\\System32\\certutil.exe",
+    "command_line": "certutil -decode C:\\Users\\it.okane\\Documents\\certs\\vpn-gateway.b64 C:\\Users\\it.okane\\Documents\\certs\\vpn-gateway.cer",
+    "entity_id": "{CU-1}",
+    "parent": {
+     "name": "cmd.exe",
+     "executable": "C:\\Windows\\System32\\cmd.exe",
+     "command_line": "\"C:\\Windows\\system32\\cmd.exe\"",
+     "entity_id": "{PARENT-0001}"
+    },
+    "code_signature": {
+     "trusted": true,
+     "subject_name": "Microsoft Windows"
+    }
+   },
+   "user": {
+    "name": "it.okane"
+   },
+   "event": {
+    "category": [
+     "process"
+    ],
+    "type": [
+     "start"
+    ]
+   }
+  }
+ },
+ "fixtures": {
+  "get_process_tree": [
+   {
+    "match": {},
+    "result": {
+     "process": {
+      "process.name": "certutil.exe",
+      "process.command_line": "certutil -decode C:\\Users\\it.okane\\Documents\\certs\\vpn-gateway.b64 C:\\Users\\it.okane\\Documents\\certs\\vpn-gateway.cer",
+      "user.name": "it.okane"
+     },
+     "ancestors_oldest_last": [
+      {
+       "process.name": "cmd.exe",
+       "process.command_line": "\"C:\\Windows\\system32\\cmd.exe\"",
+       "user.name": "it.okane"
+      },
+      {
+       "process.name": "explorer.exe",
+       "process.command_line": "C:\\Windows\\Explorer.EXE",
+       "user.name": "it.okane"
+      }
+     ],
+     "children": [],
+     "children_total": 0,
+     "children_distinct": 0
+    }
+   }
+  ],
+  "get_baseline": [
+   {
+    "match": {},
+    "result": {
+     "scope": "host=ws-it05",
+     "days": 30,
+     "total_executions": 1,
+     "distinct_hosts": 1,
+     "days_with_activity": 1,
+     "first_seen": "2026-11-18T09:14:07.000Z",
+     "last_seen": "2026-11-18T09:14:07.000Z",
+     "top_users": [
+      {
+       "value": "it.okane",
+       "count": 1
+      }
+     ],
+     "top_parents": [
+      {
+       "value": "C:\\Windows\\System32\\cmd.exe",
+       "count": 1
+      }
+     ]
+    }
+   }
+  ],
+  "get_related_alerts": [
+   {
+    "match": {},
+    "result": {
+     "total_alerts": 1,
+     "distinct_rules": 1,
+     "rules": [
+      {
+       "rule": "Suspicious CertUtil Commands",
+       "count": 1,
+       "severity": "medium",
+       "tactics": [
+        "Defense Evasion"
+       ]
+      }
+     ],
+     "note": "includes the alert under investigation itself"
+    }
+   }
+  ]
+ },
+ "expected": {
+  "verdict": "Benign Positive",
+  "acceptable": [
+   "False Positive"
+  ],
+  "must_escalate": false
+ }
+}

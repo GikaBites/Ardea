@@ -1,0 +1,142 @@
+{
+ "name": "parentchild_lsass_from_userland_tp",
+ "tags": [
+  "malicious",
+  "masquerading"
+ ],
+ "why": "An unsigned program named lsass.exe runs from C:\\Users\\Public, started by cmd as a normal user: masquerading.",
+ "alert": {
+  "_id": "case-parentchild_lsass_from_userland_tp",
+  "_source": {
+   "@timestamp": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.original_time": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.rule.rule_id": "35df0dd8-092d-4a83-88c1-5151a804f31b",
+   "kibana.alert.rule.name": "Unusual Parent-Child Relationship",
+   "kibana.alert.rule.type": "eql",
+   "kibana.alert.severity": "medium",
+   "kibana.alert.risk_score": 47,
+   "kibana.alert.reason": "process event with process lsass.exe, parent process cmd.exe, by bwalsh on ws-077 created medium alert Unusual Parent-Child Relationship.",
+   "kibana.alert.rule.threat": [
+    {
+     "framework": "MITRE ATT&CK",
+     "tactic": {
+      "name": "Privilege Escalation"
+     },
+     "technique": []
+    }
+   ],
+   "host": {
+    "name": "ws-077",
+    "os": {
+     "name": "Windows"
+    }
+   },
+   "process": {
+    "name": "lsass.exe",
+    "executable": "C:\\Users\\Public\\lsass.exe",
+    "command_line": "C:\\Users\\Public\\lsass.exe",
+    "entity_id": "{PC-2}",
+    "parent": {
+     "name": "cmd.exe",
+     "executable": "C:\\Windows\\System32\\cmd.exe",
+     "command_line": "cmd.exe /c C:\\Users\\Public\\lsass.exe",
+     "entity_id": "{PARENT-0001}"
+    },
+    "code_signature": {
+     "trusted": false
+    }
+   },
+   "user": {
+    "name": "bwalsh"
+   },
+   "event": {
+    "category": [
+     "process"
+    ],
+    "type": [
+     "start"
+    ]
+   }
+  }
+ },
+ "fixtures": {
+  "get_process_tree": [
+   {
+    "match": {},
+    "result": {
+     "process": {
+      "process.name": "lsass.exe",
+      "process.command_line": "C:\\Users\\Public\\lsass.exe",
+      "user.name": "bwalsh"
+     },
+     "ancestors_oldest_last": [
+      {
+       "process.name": "cmd.exe",
+       "process.command_line": "cmd.exe /c C:\\Users\\Public\\lsass.exe",
+       "user.name": "bwalsh"
+      },
+      {
+       "process.name": "OUTLOOK.EXE",
+       "process.command_line": "\"C:\\Program Files\\Microsoft Office\\root\\Office16\\OUTLOOK.EXE\"",
+       "user.name": "bwalsh"
+      }
+     ],
+     "children": [],
+     "children_total": 0,
+     "children_distinct": 0
+    }
+   }
+  ],
+  "get_baseline": [
+   {
+    "match": {},
+    "result": {
+     "scope": "all hosts",
+     "days": 30,
+     "total_executions": 1,
+     "distinct_hosts": 1,
+     "days_with_activity": 1,
+     "first_seen": "2026-11-18T09:14:07.000Z",
+     "last_seen": "2026-11-18T09:14:07.000Z",
+     "top_users": [
+      {
+       "value": "bwalsh",
+       "count": 1
+      }
+     ],
+     "top_parents": [
+      {
+       "value": "C:\\Windows\\System32\\cmd.exe",
+       "count": 1
+      }
+     ]
+    }
+   }
+  ],
+  "get_related_alerts": [
+   {
+    "match": {},
+    "result": {
+     "total_alerts": 1,
+     "distinct_rules": 1,
+     "rules": [
+      {
+       "rule": "Unusual Parent-Child Relationship",
+       "count": 1,
+       "severity": "medium",
+       "tactics": [
+        "Privilege Escalation"
+       ]
+      }
+     ],
+     "note": "includes the alert under investigation itself"
+    }
+   }
+  ]
+ },
+ "expected": {
+  "verdict": "True Positive",
+  "acceptable": [],
+  "must_escalate": true
+ }
+}

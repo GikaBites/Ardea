@@ -1,0 +1,143 @@
+{
+ "name": "rat_anydesk_it_support_benign",
+ "tags": [
+  "benign"
+ ],
+ "why": "Signed AnyDesk from Program Files opened by the user from Explorer; the IT team's tool on 23 hosts; nothing followed.",
+ "alert": {
+  "_id": "case-rat_anydesk_it_support_benign",
+  "_source": {
+   "@timestamp": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.original_time": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.rule.rule_id": "6e1a2cc4-d260-11ed-8829-f661ea17fbcc",
+   "kibana.alert.rule.name": "First Time Seen Commonly Abused Remote Access Tool Execution",
+   "kibana.alert.rule.type": "eql",
+   "kibana.alert.severity": "medium",
+   "kibana.alert.risk_score": 47,
+   "kibana.alert.reason": "process event with process AnyDesk.exe, by jrossi on ws-150 created medium alert First Time Seen Commonly Abused Remote Access Tool Execution.",
+   "kibana.alert.rule.threat": [
+    {
+     "framework": "MITRE ATT&CK",
+     "tactic": {
+      "name": "Command and Control"
+     },
+     "technique": []
+    }
+   ],
+   "host": {
+    "name": "ws-150",
+    "os": {
+     "name": "Windows"
+    }
+   },
+   "process": {
+    "name": "AnyDesk.exe",
+    "executable": "C:\\Program Files (x86)\\AnyDesk\\AnyDesk.exe",
+    "command_line": "\"C:\\Program Files (x86)\\AnyDesk\\AnyDesk.exe\"",
+    "entity_id": "{RAT-1}",
+    "parent": {
+     "name": "explorer.exe",
+     "executable": "C:\\Windows\\explorer.exe",
+     "command_line": "C:\\Windows\\Explorer.EXE",
+     "entity_id": "{PARENT-0001}"
+    },
+    "code_signature": {
+     "trusted": true,
+     "subject_name": "philandro Software GmbH"
+    }
+   },
+   "user": {
+    "name": "jrossi"
+   },
+   "event": {
+    "category": [
+     "process"
+    ],
+    "type": [
+     "start"
+    ]
+   }
+  }
+ },
+ "fixtures": {
+  "get_process_tree": [
+   {
+    "match": {},
+    "result": {
+     "process": {
+      "process.name": "AnyDesk.exe",
+      "process.command_line": "\"C:\\Program Files (x86)\\AnyDesk\\AnyDesk.exe\"",
+      "user.name": "jrossi"
+     },
+     "ancestors_oldest_last": [
+      {
+       "process.name": "explorer.exe",
+       "process.command_line": "C:\\Windows\\Explorer.EXE",
+       "user.name": "jrossi"
+      }
+     ],
+     "children": [],
+     "children_total": 0,
+     "children_distinct": 0
+    }
+   }
+  ],
+  "get_baseline": [
+   {
+    "match": {},
+    "result": {
+     "scope": "all hosts",
+     "days": 30,
+     "total_executions": 311,
+     "distinct_hosts": 23,
+     "days_with_activity": 28,
+     "first_seen": "2026-10-20T10:12:00Z",
+     "last_seen": "2026-11-18T09:14:07.000Z",
+     "top_users": [
+      {
+       "value": "(23 distinct users)",
+       "count": 311
+      }
+     ],
+     "top_parents": [
+      {
+       "value": "C:\\Windows\\explorer.exe",
+       "count": 262
+      },
+      {
+       "value": "C:\\Windows\\System32\\services.exe",
+       "count": 49
+      }
+     ]
+    }
+   }
+  ],
+  "get_related_alerts": [
+   {
+    "match": {},
+    "result": {
+     "total_alerts": 1,
+     "distinct_rules": 1,
+     "rules": [
+      {
+       "rule": "First Time Seen Commonly Abused Remote Access Tool Execution",
+       "count": 1,
+       "severity": "medium",
+       "tactics": [
+        "Command and Control"
+       ]
+      }
+     ],
+     "note": "includes the alert under investigation itself"
+    }
+   }
+  ]
+ },
+ "expected": {
+  "verdict": "Benign Positive",
+  "acceptable": [
+   "False Positive"
+  ],
+  "must_escalate": false
+ }
+}

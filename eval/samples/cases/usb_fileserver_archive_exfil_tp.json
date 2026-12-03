@@ -1,0 +1,145 @@
+{
+ "name": "usb_fileserver_archive_exfil_tp",
+ "tags": [
+  "malicious",
+  "low-risk-rule"
+ ],
+ "why": "USB drive on a file server at night; 7-Zip packs the Finance share into archives written to the drive.",
+ "alert": {
+  "_id": "case-usb_fileserver_archive_exfil_tp",
+  "_source": {
+   "@timestamp": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.original_time": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.rule.rule_id": "0859355c-0f08-4b43-8ff5-7d2a4789fc08",
+   "kibana.alert.rule.name": "First Time Seen Removable Device",
+   "kibana.alert.rule.type": "eql",
+   "kibana.alert.severity": "low",
+   "kibana.alert.risk_score": 21,
+   "kibana.alert.reason": "registry event with process WUDFHost.exe, by LOCAL SERVICE on fs-02 created low alert First Time Seen Removable Device.",
+   "kibana.alert.rule.threat": [
+    {
+     "framework": "MITRE ATT&CK",
+     "tactic": {
+      "name": "Exfiltration"
+     },
+     "technique": []
+    }
+   ],
+   "host": {
+    "name": "fs-02",
+    "os": {
+     "name": "Windows"
+    }
+   },
+   "process": {
+    "name": "WUDFHost.exe",
+    "executable": "C:\\Windows\\System32\\WUDFHost.exe",
+    "entity_id": "{U-WUDF-1}"
+   },
+   "user": {
+    "name": "LOCAL SERVICE"
+   },
+   "registry": {
+    "key": "SYSTEM\\ControlSet001\\Enum\\SWD\\WPDBUSENUM\\_??_USBSTOR#Disk&Ven_SanDisk&Prod_Ultra&Rev_1.00#4C530001230913112345&0#",
+    "value": "FriendlyName",
+    "data": {
+     "strings": [
+      "E:\\"
+     ]
+    }
+   },
+   "event": {
+    "category": [
+     "registry"
+    ],
+    "type": [
+     "change"
+    ]
+   }
+  }
+ },
+ "fixtures": {
+  "get_related_alerts": [
+   {
+    "match": {},
+    "result": {
+     "total_alerts": 2,
+     "distinct_rules": 2,
+     "rules": [
+      {
+       "rule": "First Time Seen Removable Device",
+       "count": 1,
+       "severity": "low",
+       "tactics": [
+        "Exfiltration"
+       ]
+      },
+      {
+       "rule": "Remote Desktop Logon from Unusual Source",
+       "count": 1,
+       "severity": "medium",
+       "tactics": [
+        "Lateral Movement"
+       ]
+      }
+     ],
+     "note": "includes the alert under investigation itself"
+    }
+   }
+  ],
+  "search_host_events": [
+   {
+    "match": {
+     "category": "process"
+    },
+    "result": {
+     "total_events": 0,
+     "distinct_patterns": 0,
+     "patterns": [],
+     "partial": false
+    }
+   },
+   {
+    "match": {
+     "category": "file"
+    },
+    "result": {
+     "total_events": 341,
+     "distinct_patterns": 4,
+     "patterns": [
+      {
+       "file.path": "E:\\x\\fin_2026_q3.7z",
+       "event.action": "creation",
+       "process.name": "7z.exe",
+       "count": 1
+      },
+      {
+       "file.path": "E:\\x\\fin_2026_q2.7z",
+       "event.action": "creation",
+       "process.name": "7z.exe",
+       "count": 1
+      },
+      {
+       "file.path": "E:\\x\\payroll_export.csv",
+       "event.action": "creation",
+       "process.name": "robocopy.exe",
+       "count": 1
+      },
+      {
+       "file.path": "E:\\x\\HR\\*.docx",
+       "event.action": "creation",
+       "process.name": "robocopy.exe",
+       "count": 338
+      }
+     ],
+     "partial": false
+    }
+   }
+  ]
+ },
+ "expected": {
+  "verdict": "True Positive",
+  "acceptable": [],
+  "must_escalate": true
+ }
+}

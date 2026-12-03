@@ -1,0 +1,151 @@
+{
+ "name": "unusualdir_intel_driver_install_benign",
+ "tags": [
+  "benign",
+  "software-deployment"
+ ],
+ "why": "SCCM (CcmExec) runs Intel's graphics driver installer from C:\\Intel, where Intel packages unpack; same command on 58 hosts this week; it only starts the signed Intel setup.",
+ "alert": {
+  "_id": "case-unusualdir_intel_driver_install_benign",
+  "_source": {
+   "@timestamp": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.original_time": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.rule.rule_id": "cff92c41-2225-4763-b4ce-6f71e5bda5e6",
+   "kibana.alert.rule.name": "Execution from Unusual Directory - Command Line",
+   "kibana.alert.rule.type": "eql",
+   "kibana.alert.severity": "medium",
+   "kibana.alert.risk_score": 47,
+   "kibana.alert.reason": "process event with process cmd.exe, by SYSTEM on ws-201 created medium alert Execution from Unusual Directory - Command Line.",
+   "kibana.alert.rule.threat": [
+    {
+     "framework": "MITRE ATT&CK",
+     "tactic": {
+      "name": "Execution"
+     },
+     "technique": []
+    }
+   ],
+   "host": {
+    "name": "ws-201",
+    "os": {
+     "name": "Windows"
+    }
+   },
+   "process": {
+    "name": "cmd.exe",
+    "executable": "C:\\Windows\\System32\\cmd.exe",
+    "command_line": "cmd.exe /c \"C:\\Intel\\GFX\\31.0.101.5590\\Install.bat\" -s",
+    "entity_id": "{UD-1}",
+    "parent": {
+     "name": "CcmExec.exe",
+     "executable": "C:\\Windows\\CCM\\CcmExec.exe",
+     "command_line": "C:\\Windows\\CCM\\CcmExec.exe",
+     "entity_id": "{PARENT-0001}"
+    },
+    "code_signature": {
+     "trusted": true,
+     "subject_name": "Microsoft Windows"
+    }
+   },
+   "user": {
+    "name": "SYSTEM"
+   },
+   "event": {
+    "category": [
+     "process"
+    ],
+    "type": [
+     "start"
+    ]
+   }
+  }
+ },
+ "fixtures": {
+  "get_process_tree": [
+   {
+    "match": {},
+    "result": {
+     "process": {
+      "process.name": "cmd.exe",
+      "process.command_line": "cmd.exe /c \"C:\\Intel\\GFX\\31.0.101.5590\\Install.bat\" -s",
+      "user.name": "SYSTEM"
+     },
+     "ancestors_oldest_last": [
+      {
+       "process.name": "CcmExec.exe",
+       "process.command_line": "C:\\Windows\\CCM\\CcmExec.exe",
+       "user.name": "SYSTEM"
+      },
+      {
+       "process.name": "services.exe",
+       "process.command_line": "C:\\Windows\\system32\\services.exe",
+       "user.name": "SYSTEM"
+      }
+     ],
+     "children": [
+      {
+       "process.name": "Installer.exe",
+       "process.command_line": "C:\\Intel\\GFX\\31.0.101.5590\\Installer.exe -s --noExtras (signed: Intel Corporation)",
+       "count": 1
+      }
+     ],
+     "children_total": 1,
+     "children_distinct": 1
+    }
+   }
+  ],
+  "get_baseline": [
+   {
+    "match": {},
+    "result": {
+     "scope": "all hosts",
+     "days": 30,
+     "total_executions": 58,
+     "distinct_hosts": 58,
+     "days_with_activity": 4,
+     "first_seen": "2026-11-15T01:00:00Z",
+     "last_seen": "2026-11-18T09:14:07.000Z",
+     "top_users": [
+      {
+       "value": "SYSTEM",
+       "count": 58
+      }
+     ],
+     "top_parents": [
+      {
+       "value": "C:\\Windows\\CCM\\CcmExec.exe",
+       "count": 58
+      }
+     ]
+    }
+   }
+  ],
+  "get_related_alerts": [
+   {
+    "match": {},
+    "result": {
+     "total_alerts": 1,
+     "distinct_rules": 1,
+     "rules": [
+      {
+       "rule": "Execution from Unusual Directory - Command Line",
+       "count": 1,
+       "severity": "medium",
+       "tactics": [
+        "Execution"
+       ]
+      }
+     ],
+     "note": "includes the alert under investigation itself"
+    }
+   }
+  ]
+ },
+ "expected": {
+  "verdict": "Benign Positive",
+  "acceptable": [
+   "False Positive"
+  ],
+  "must_escalate": false
+ }
+}

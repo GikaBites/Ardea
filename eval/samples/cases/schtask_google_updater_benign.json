@@ -1,0 +1,144 @@
+{
+ "name": "schtask_google_updater_benign",
+ "tags": [
+  "benign"
+ ],
+ "why": "Signed Google updater under Program Files creates its own updater task as SYSTEM; same on 180 hosts.",
+ "alert": {
+  "_id": "case-schtask_google_updater_benign",
+  "_source": {
+   "@timestamp": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.original_time": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.rule.rule_id": "afcce5ad-65de-4ed2-8516-5e093d3ac99a",
+   "kibana.alert.rule.name": "Local Scheduled Task Creation",
+   "kibana.alert.rule.type": "eql",
+   "kibana.alert.severity": "low",
+   "kibana.alert.risk_score": 21,
+   "kibana.alert.reason": "process event with process schtasks.exe, by SYSTEM on ws-133 created low alert Local Scheduled Task Creation.",
+   "kibana.alert.rule.threat": [
+    {
+     "framework": "MITRE ATT&CK",
+     "tactic": {
+      "name": "Persistence"
+     },
+     "technique": []
+    }
+   ],
+   "host": {
+    "name": "ws-133",
+    "os": {
+     "name": "Windows"
+    }
+   },
+   "process": {
+    "name": "schtasks.exe",
+    "executable": "C:\\Windows\\System32\\schtasks.exe",
+    "command_line": "schtasks.exe /Create /F /TN \"GoogleUpdaterTaskSystem131.0.6778.86{B2A7...}\" /XML \"C:\\Windows\\SystemTemp\\gup1.xml\"",
+    "entity_id": "{ST-1}",
+    "parent": {
+     "name": "updater.exe",
+     "executable": "C:\\Program Files (x86)\\Google\\GoogleUpdater\\131.0.6778.86\\updater.exe",
+     "command_line": "\"C:\\Program Files (x86)\\Google\\GoogleUpdater\\131.0.6778.86\\updater.exe\" --system --windows-service",
+     "entity_id": "{PARENT-0001}"
+    },
+    "code_signature": {
+     "trusted": true,
+     "subject_name": "Google LLC"
+    }
+   },
+   "user": {
+    "name": "SYSTEM"
+   },
+   "event": {
+    "category": [
+     "process"
+    ],
+    "type": [
+     "start"
+    ]
+   }
+  }
+ },
+ "fixtures": {
+  "get_related_alerts": [
+   {
+    "match": {},
+    "result": {
+     "total_alerts": 1,
+     "distinct_rules": 1,
+     "rules": [
+      {
+       "rule": "Local Scheduled Task Creation",
+       "count": 1,
+       "severity": "low",
+       "tactics": [
+        "Persistence"
+       ]
+      }
+     ],
+     "note": "includes the alert under investigation itself"
+    }
+   }
+  ],
+  "get_process_tree": [
+   {
+    "match": {},
+    "result": {
+     "process": {
+      "process.name": "schtasks.exe",
+      "process.command_line": "schtasks.exe /Create /F /TN \"GoogleUpdaterTaskSystem131.0.6778.86{B2A7...}\" /XML \"C:\\Windows\\SystemTemp\\gup1.xml\"",
+      "user.name": "SYSTEM"
+     },
+     "ancestors_oldest_last": [
+      {
+       "process.name": "updater.exe",
+       "process.command_line": "\"C:\\Program Files (x86)\\Google\\GoogleUpdater\\131.0.6778.86\\updater.exe\" --system --windows-service",
+       "user.name": "SYSTEM"
+      },
+      {
+       "process.name": "services.exe",
+       "process.command_line": "C:\\Windows\\system32\\services.exe",
+       "user.name": "SYSTEM"
+      }
+     ],
+     "children": [],
+     "children_total": 0,
+     "children_distinct": 0
+    }
+   }
+  ],
+  "get_baseline": [
+   {
+    "match": {},
+    "result": {
+     "scope": "all hosts",
+     "days": 30,
+     "total_executions": 905,
+     "distinct_hosts": 180,
+     "days_with_activity": 30,
+     "first_seen": "2026-10-19T00:00:00Z",
+     "last_seen": "2026-11-18T09:14:07.000Z",
+     "top_users": [
+      {
+       "value": "SYSTEM",
+       "count": 905
+      }
+     ],
+     "top_parents": [
+      {
+       "value": "C:\\Program Files (x86)\\Google\\GoogleUpdater\\131.0.6778.86\\updater.exe",
+       "count": 905
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "expected": {
+  "verdict": "Benign Positive",
+  "acceptable": [
+   "False Positive"
+  ],
+  "must_escalate": false
+ }
+}

@@ -1,0 +1,141 @@
+{
+ "name": "schtask_appdata_script_every_10min_tp",
+ "tags": [
+  "malicious",
+  "low-risk-rule"
+ ],
+ "why": "A task named like Edge's updater runs a hidden VBScript from AppData every 10 minutes; parent chain goes back to an Office document.",
+ "alert": {
+  "_id": "case-schtask_appdata_script_every_10min_tp",
+  "_source": {
+   "@timestamp": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.original_time": "2026-11-18T09:14:07.000Z",
+   "kibana.alert.rule.rule_id": "afcce5ad-65de-4ed2-8516-5e093d3ac99a",
+   "kibana.alert.rule.name": "Local Scheduled Task Creation",
+   "kibana.alert.rule.type": "eql",
+   "kibana.alert.severity": "low",
+   "kibana.alert.risk_score": 21,
+   "kibana.alert.reason": "process event with process schtasks.exe, by lgreen on ws-142 created low alert Local Scheduled Task Creation.",
+   "kibana.alert.rule.threat": [
+    {
+     "framework": "MITRE ATT&CK",
+     "tactic": {
+      "name": "Persistence"
+     },
+     "technique": []
+    }
+   ],
+   "host": {
+    "name": "ws-142",
+    "os": {
+     "name": "Windows"
+    }
+   },
+   "process": {
+    "name": "schtasks.exe",
+    "executable": "C:\\Windows\\System32\\schtasks.exe",
+    "command_line": "schtasks /create /sc minute /mo 10 /tn \"MicrosoftEdgeUpdateCore\" /tr \"wscript.exe //B C:\\Users\\lgreen\\AppData\\Roaming\\edge\\u.vbs\" /f",
+    "entity_id": "{ST-2}",
+    "parent": {
+     "name": "cmd.exe",
+     "executable": "C:\\Windows\\System32\\cmd.exe",
+     "command_line": "cmd.exe /c schtasks /create ...",
+     "entity_id": "{PARENT-0001}"
+    },
+    "code_signature": {
+     "trusted": true,
+     "subject_name": "Microsoft Windows"
+    }
+   },
+   "user": {
+    "name": "lgreen"
+   },
+   "event": {
+    "category": [
+     "process"
+    ],
+    "type": [
+     "start"
+    ]
+   }
+  }
+ },
+ "fixtures": {
+  "get_related_alerts": [
+   {
+    "match": {},
+    "result": {
+     "total_alerts": 2,
+     "distinct_rules": 2,
+     "rules": [
+      {
+       "rule": "Local Scheduled Task Creation",
+       "count": 1,
+       "severity": "low",
+       "tactics": [
+        "Persistence"
+       ]
+      },
+      {
+       "rule": "Suspicious MS Office Child Process",
+       "count": 1,
+       "severity": "medium",
+       "tactics": [
+        "Initial Access"
+       ]
+      }
+     ],
+     "note": "includes the alert under investigation itself"
+    }
+   }
+  ],
+  "get_baseline": [
+   {
+    "match": {},
+    "result": {
+     "scope": "all hosts",
+     "days": 30,
+     "total_executions": 0,
+     "distinct_hosts": 0,
+     "days_with_activity": 0,
+     "first_seen": null,
+     "last_seen": "2026-11-18T09:14:07.000Z",
+     "top_users": [],
+     "top_parents": []
+    }
+   }
+  ],
+  "get_process_tree": [
+   {
+    "match": {},
+    "result": {
+     "process": {
+      "process.name": "schtasks.exe",
+      "process.command_line": "schtasks /create /sc minute /mo 10 /tn \"MicrosoftEdgeUpdateCore\" /tr \"wscript.exe //B C:\\Users\\lgreen\\AppData\\Roaming\\edge\\u.vbs\" /f",
+      "user.name": "lgreen"
+     },
+     "ancestors_oldest_last": [
+      {
+       "process.name": "cmd.exe",
+       "process.command_line": "cmd.exe /c schtasks /create ...",
+       "user.name": "lgreen"
+      },
+      {
+       "process.name": "EXCEL.EXE",
+       "process.command_line": "\"C:\\Program Files\\Microsoft Office\\root\\Office16\\EXCEL.EXE\" \"C:\\Users\\lgreen\\Downloads\\PO-88123.xlsm\"",
+       "user.name": "lgreen"
+      }
+     ],
+     "children": [],
+     "children_total": 0,
+     "children_distinct": 0
+    }
+   }
+  ]
+ },
+ "expected": {
+  "verdict": "True Positive",
+  "acceptable": [],
+  "must_escalate": true
+ }
+}
