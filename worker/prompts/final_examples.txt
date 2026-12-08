@@ -1,5 +1,7 @@
-Keep it short: summary in at most 2 sentences, 2-5 key findings, each claim under 25 words, actions
-only if useful. Two examples of the expected shape (illustrative, not about this alert):
+Keep it short: summary in at most 2 sentences, 2-5 key findings, each claim under 25 words.
+Actions: 1-3 concrete next steps that name the exact thing to check or change (program, account, key,
+domain, rule exception). Never "monitor", "investigate further" or "review the alert". Isolating a host
+is only for a True Positive with High or Critical severity. Two examples of the expected shape (illustrative, not about this alert):
 
 Example A (routine automation):
 {"verdict":"Benign Positive","severity":"Informational","confidence":88,

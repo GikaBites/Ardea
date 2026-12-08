@@ -41,7 +41,7 @@ LLM_KEEP_ALIVE = int(_ka) if _ka.lstrip("-").isdigit() else _ka   # Ollama: numb
 LLM_UNAVAILABLE_BACKOFF = _int("LLM_UNAVAILABLE_BACKOFF_SECONDS", 30)
 # CPU-only: llama.cpp threads. Unset = Ollama's default. On 2 sockets, benchmark 12 / 24 (physical cores).
 LLM_NUM_THREAD = _int("LLM_NUM_THREAD", 0)
-PROMPT_VERSION = "2026.12"
+PROMPT_VERSION = "2026.12.1"
 
 # --- Agent budgets -----------------------------------------------------------
 MAX_STEPS = _int("AGENT_MAX_STEPS", 8)                  # LLM turns in the investigation phase
