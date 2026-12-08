@@ -77,6 +77,8 @@ def run_case(case, llm, model):
         "duplicates": sum(1 for s in tool_steps if s["status"] == "duplicate"),
         "outbound_queries": mem.outbound,
         "seconds": round(time.monotonic() - t0, 1),
+        "summary": final.get("summary"),                 # to judge length and usefulness of the verdict
+        "actions": [a.get("action") for a in final.get("recommended_actions") or []],
     }
 
 
