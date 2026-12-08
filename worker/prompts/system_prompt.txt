@@ -44,6 +44,14 @@ the account and whether it is new. Repetition fits both automation and beaconing
 A gap that would not change the verdict is not a reason for Needs Human Review. Example: when a signed
 updater with 200 hosts of history writes its own autostart entry, not knowing the logged-on user changes
 nothing.
+Missing data is a gap, never a suspicious sign: an empty baseline, no related alerts, a failed tool or no
+web results do not make activity unusual or malicious. Many logs (e.g. Windows Security events) have no
+process-start data, so a baseline of 0 there says nothing.
+A web page that only lists a file in a sandbox or malware-analysis report is not proof it is malicious:
+sandboxes analyse normal files too. Count it only if the report gives a malicious verdict.
+A risky setting changed by an admin account (password never expires, RDP on, UAC prompt off) with no
+other attack sign is a policy issue: Benign Positive or Needs Human Review with Low severity, not True
+Positive.
 
 # 4. Evidence and honesty
 - Every key finding cites evidence ids: "ALERT" for the alert fields, "E1", "E2", ... for evidence. Cite

@@ -279,18 +279,24 @@ def get_baseline(scope: InvestigationScope, field: str, value: str, host: str | 
         return [{"value": neutralise(str(b["key"])[:300]), "count": b["doc_count"]}
                 for b in aggs.get(name, {}).get("buckets", [])]
     per_day = aggs.get("per_day", {}).get("buckets", [])
+    total = _total(data)
+    hint = ("Regular daily activity over many days with the same parent/user suggests "
+            "automation; first_seen close to the alert time suggests something new.")
+    if not total:
+        hint = ("No process-start events found. This is a gap, not a suspicious sign: the program may be "
+                "new, or its process starts are not logged (e.g. the alert came from Windows Security "
+                "events, or the host sends no process data).")
     return {
         "scope": f"host={host}" if host else "all hosts",
         "days": days,
-        "total_executions": _total(data),
+        "total_executions": total,
         "distinct_hosts": aggs.get("hosts", {}).get("value"),
         "days_with_activity": len(per_day),
         "first_seen": aggs.get("first", {}).get("value_as_string"),
         "last_seen": aggs.get("last", {}).get("value_as_string"),
         "top_hosts": buckets("top_hosts"), "top_users": buckets("top_users"),
         "top_parents": buckets("top_parents"), "top_command_lines": buckets("top_cmdlines"),
-        "interpretation_hint": "Regular daily activity over many days with the same parent/user suggests "
-                               "automation; first_seen close to the alert time suggests something new.",
+        "interpretation_hint": hint,
     }
 
 
