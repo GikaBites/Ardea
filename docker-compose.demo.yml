@@ -1,11 +1,14 @@
 # Ardea demo: the web UI with sample alerts. No Elastic, no Ollama, no .env needed.
 #
-#   docker compose -f docker-compose.demo.yml up -d --build
+#   docker compose -f docker-compose.demo.yml up -d
 #   open https://localhost:8443  (accept the browser warning: a local certificate)  ·  sign in as demo / demo
 #   docker compose -f docker-compose.demo.yml down -v      # stop and delete the demo data
 #
 # Separate from a real installation (own project name, volumes and containers) and reachable from this
 # computer only. The data is sample data; nothing here connects to a SIEM or an LLM.
+#
+# The web console is downloaded ready-made from ghcr.io. If that download is not possible, it is built here
+# from ./publisher instead (a few minutes). To always build from your copy: add --build.
 name: ardea-demo
 
 services:
@@ -26,7 +29,9 @@ services:
     networks: [internal]
 
   publisher:
+    image: ghcr.io/gikabites/ardea-publisher:latest
     build: ./publisher
+    pull_policy: missing
     environment:
       POSTGRES_HOST: db
       POSTGRES_DB: ardea_demo
