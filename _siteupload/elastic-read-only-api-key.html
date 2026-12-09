@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How to create a read-only Elastic API key for security tools · Ardea</title>
+<link rel="canonical" href="https://ardeasecurity.com/elastic-read-only-api-key">
+<meta name="description" content="Step-by-step: create a read-only Elasticsearch API key for alerts and logs in Kibana Dev Tools, hide secret fields, test it, renew it and revoke it.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Ardea">
+<meta property="og:url" content="https://ardeasecurity.com/elastic-read-only-api-key">
+<meta property="og:title" content="How to create a read-only Elastic API key for security tools">
+<meta property="og:description" content="Step-by-step: create a read-only Elasticsearch API key for alerts and logs in Kibana Dev Tools, hide secret fields, test it, renew it and revoke it.">
+<meta property="og:image" content="https://ardeasecurity.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"How to create a read-only Elastic API key","description":"Step-by-step: create a read-only Elasticsearch API key for alerts and logs in Kibana Dev Tools, hide secret fields, test it, renew it and revoke it.","url":"https://ardeasecurity.com/elastic-read-only-api-key","mainEntityOfPage":"https://ardeasecurity.com/elastic-read-only-api-key","datePublished":"2026-12-02","dateModified":"2026-12-02","inLanguage":"en","image":"https://ardeasecurity.com/og.png","author":{"@type":"Organization","name":"Ardea","url":"https://ardeasecurity.com/"},"publisher":{"@type":"Organization","name":"Ardea","url":"https://ardeasecurity.com/","logo":{"@type":"ImageObject","url":"https://ardeasecurity.com/icon-512.png"}}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Ardea","item":"https://ardeasecurity.com/"},{"@type":"ListItem","position":2,"name":"Guides","item":"https://ardeasecurity.com/#guides"},{"@type":"ListItem","position":3,"name":"Read-only Elastic API key","item":"https://ardeasecurity.com/elastic-read-only-api-key"}]}]}</script>
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+:root { --bg:#f6f7fb; --surface:#fff; --ink:#10182b; --ink-2:#3f4a64; --muted:#687390; --line:#e1e5ef; --accent:#4757d6; --accent-soft:#eceffe; --warn-soft:#fff4e0; --warn:#8a4b00; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0b111c; --surface:#121b2c; --ink:#e7ecf7; --ink-2:#b3bdd3; --muted:#8994ae; --line:#223049; --accent:#8fa2ff; --accent-soft:rgba(143,162,255,.13); --warn-soft:rgba(245,160,74,.14); --warn:#f8bd7c; } }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--ink); font:400 17px/1.7 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing:antialiased }
+a { color:var(--accent) }
+.top { border-bottom:1px solid var(--line); background:var(--surface) }
+.top .wrap { display:flex; align-items:center; justify-content:space-between; padding-top:14px; padding-bottom:14px }
+.brand { display:flex; align-items:center; gap:10px; font:700 20px "Manrope", "Inter", sans-serif; color:var(--ink); text-decoration:none }
+.brand svg { width:28px; height:28px }
+.wrap { max-width:780px; margin:0 auto; padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)) }
+main { padding:48px 0 72px }
+h1, h2 { font-family:"Manrope", "Inter", sans-serif; letter-spacing:-0.015em; line-height:1.2 }
+h1 { font-size:2.2rem; margin:0 0 8px }
+h2 { font-size:1.25rem; margin:36px 0 8px }
+.meta { color:var(--muted); margin:0 0 28px }
+p, li { color:var(--ink-2) }
+ul { padding-left:1.2em }
+code { font:400 .88em "JetBrains Mono", ui-monospace, monospace; background:var(--accent-soft); padding:1px 5px; border-radius:5px; color:var(--ink) }
+.fill { background:var(--warn-soft); color:var(--warn); padding:1px 6px; border-radius:5px; font-weight:600 }
+.box { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:18px 22px; margin:20px 0 }
+footer { border-top:1px solid var(--line); color:var(--muted); font-size:.9rem; padding:24px 0 40px }
+footer .wrap { display:flex; flex-wrap:wrap; gap:8px 20px }
+
+.top nav { display:flex; gap:18px; font-size:.95rem }
+.top nav a { text-decoration:none }
+.crumbs { font-size:.9rem; color:var(--muted); margin:0 0 18px }
+.crumbs a { color:var(--muted) }
+h3 { font-family:"Manrope", "Inter", sans-serif; font-size:1.05rem; margin:24px 0 6px; color:var(--ink) }
+.lead { font-size:1.12rem }
+.box h2 { margin-top:0 }
+.btn { display:inline-block; background:var(--accent); color:#fff; text-decoration:none; font-weight:600; padding:10px 18px; border-radius:10px; margin:6px 12px 0 0 }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn { color:#0b111c } }
+.more { list-style:none; padding:0 }
+.more li { margin:6px 0 }
+table { border-collapse:collapse; width:100%; font-size:.95rem; margin:12px 0 }
+th, td { text-align:left; border-bottom:1px solid var(--line); padding:8px 10px 8px 0; vertical-align:top; color:var(--ink-2) }
+th { color:var(--ink) }
+.tablewrap { overflow-x:auto }
+pre { overflow-x:auto; font-size:.9rem; line-height:1.5; white-space:pre }
+pre code { background:none; padding:0; border-radius:0 }
+ol { padding-left:1.4em }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="/"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="sh" x1="0.15" y1="0" x2="0.85" y2="1"><stop offset="0" stop-color="#8b9dff"/><stop offset="1" stop-color="#3b4ab9"/></linearGradient></defs><path d="M50 4 L88 16 V46 C88 72,72 88,50 96 C28 88,12 72,12 46 V16 Z" fill="url(#sh)"/><g fill="#fff"><path d="M49 81 C 37 70, 29 55, 25 36 C 37 46, 46 60, 49 81 Z" opacity=".7"/><path d="M51 81 C 63 70, 71 55, 75 36 C 63 46, 54 60, 51 81 Z" opacity=".7"/><path d="M50 14 C 58.5 30, 60.5 48, 56.5 60 L 52.4 57.6 L 55 64.6 C 53.8 70.5, 52 75.5, 50 82 C 41 60, 41.5 34, 50 14 Z"/></g></svg>Ardea</a><nav aria-label="Main"><a href="/#how">How it works</a><a href="/#pricing">Pricing</a><a href="/#install">Install</a></nav></div></header>
+<main><div class="wrap">
+<p class="crumbs"><a href="/">Ardea</a> › <a href="/#guides">Guides</a> › Read-only Elastic API key</p>
+<article>
+<h1>How to create a read-only Elastic API key</h1>
+<p class="meta">Guide · Updated 2 December 2026</p>
+<p class="lead">Any tool that reads your security data, such as a triage tool, a dashboard or a report script, should get its own API key that can read and do nothing else. This guide shows how to create one in Kibana in a few minutes, and how to test, renew and revoke it.</p>
+
+<h2>Why a separate, read-only key</h2>
+<ul>
+<li><b>Small damage if it leaks.</b> A key that can only read cannot delete data, change rules or switch off logging.</li>
+<li><b>Only the data the tool needs.</b> You choose the indices it can read.</li>
+<li><b>Easy to replace.</b> You can revoke one key without touching any user account.</li>
+<li><b>Clear audit trail.</b> Each tool gets a key with its own name.</li>
+</ul>
+
+<h2>Step 1: open Dev Tools</h2>
+<p>In Kibana, open the menu and click <b>Dev Tools</b> (under Management). You paste the requests below into the console on the left and run them with the ▶ button. You need to be signed in as a user who may manage API keys. A key never gets more rights than the user who creates it.</p>
+
+<h2>Step 2: a key that reads alerts only</h2>
+<p>Elastic Security writes detection alerts to <code>.alerts-security.alerts-default</code>. This key can read those and nothing else:</p>
+<pre class="box"><code>POST /_security/api_key
+{
+  "name": "alerts-reader",
+  "expiration": "180d",
+  "role_descriptors": {
+    "alerts_reader": {
+      "cluster": [],
+      "indices": [
+        {
+          "names": [".alerts-security.alerts-default*", ".internal.alerts-security.alerts-default-*"],
+          "privileges": ["read", "view_index_metadata"]
+        }
+      ]
+    }
+  }
+}</code></pre>
+<p>In the answer on the right, copy the value after <code>"encoded":</code>. That is the key your tool needs. Elastic shows it only once, so store it in a password manager straight away.</p>
+
+<h2>Step 3: a key that also reads logs</h2>
+<p>A tool that investigates alerts also needs the events around them, which are usually in <code>logs-*</code>. Add that index pattern:</p>
+<pre class="box"><code>POST /_security/api_key
+{
+  "name": "alerts-and-logs-reader",
+  "expiration": "180d",
+  "role_descriptors": {
+    "alerts_logs_reader": {
+      "cluster": [],
+      "indices": [
+        {
+          "names": [".alerts-security.alerts-default*", ".internal.alerts-security.alerts-default-*", "logs-*"],
+          "privileges": ["read"]
+        }
+      ]
+    }
+  }
+}</code></pre>
+
+<h2>Optional: hide passwords and tokens</h2>
+<p>On Platinum, Enterprise or a trial licence you can also hide fields that may hold secrets. Replace the <code>logs-*</code> part with its own entry:</p>
+<pre class="box"><code>{
+  "names": ["logs-*"],
+  "privileges": ["read"],
+  "field_security": {
+    "grant": ["*"],
+    "except": ["*.password", "*.token", "http.request.body.content"]
+  }
+}</code></pre>
+<p>Do not use this on the free Basic licence. Basic does not support field-level security, and every search with the key then fails with an error that the licence is non-compliant for field and document level security.</p>
+
+<h2>Step 4: test the key</h2>
+<p>From the computer that will use the key, ask Elasticsearch for one alert. Replace the address and the key with your own:</p>
+<pre class="box"><code>curl -H "Authorization: ApiKey <span class="fill">YOUR_ENCODED_KEY</span>" \
+  "https://<span class="fill">elastic.example.com</span>:9200/.alerts-security.alerts-default/_search?size=1"</code></pre>
+<p>You should get one alert back. If you see <i>security_exception</i>, the key is wrong, expired or lacks the index. If you get a certificate error, the tool needs your Elastic CA certificate.</p>
+<p>To check that the key really cannot write, try to delete something harmless with it, such as a test index that does not exist. Elasticsearch should refuse.</p>
+
+<h2>Step 5: renew and revoke</h2>
+<p>The keys above expire after 180 days. Set a reminder two weeks before, create a new key, switch the tool over, and then revoke the old one. To see your keys, run <code>GET /_security/api_key?name=alerts-reader</code>. To revoke one by name:</p>
+<pre class="box"><code>DELETE /_security/api_key
+{
+  "name": "alerts-reader"
+}</code></pre>
+<p>Revoke a key at once if it may have leaked, for example if it was pasted into a chat or a ticket.</p>
+
+<h2>How Ardea uses this</h2>
+<p><a href="/">Ardea</a>, AI triage for Elastic Security on your own server, uses exactly two keys like these: one to collect alerts and one to investigate. Neither can write anything to Elastic. Its Settings page shows the right requests for your licence with a Copy button, and a Test button tells you if a key does not work. See <a href="/ai-triage-free-elastic-licence">AI alert triage on the free Elastic licence</a> for the full picture.</p>
+</article>
+<div class="box">
+<h2>Try Ardea</h2>
+<p>Ardea is free software for your own server. A local AI model takes the first look at every Elastic Security alert, closes the routine ones with evidence, and sends anything uncertain to a person.</p>
+<a class="btn" href="/#install">How to install</a><a href="/#demo">Try the demo first</a>
+</div>
+<h2>More guides</h2>
+<ul class="more">
+<li><a href="/elastic-security-alert-triage">How to triage Elastic Security alerts</a></li>
+<li><a href="/reduce-false-positives-elastic-security">How to reduce false positives in Elastic Security</a></li>
+<li><a href="/local-llm-alert-triage">Local LLM alert triage: models, hardware and safety</a></li>
+<li><a href="/soc-alert-fatigue">Alert fatigue in a small SOC: a practical plan</a></li>
+<li><a href="/ai-triage-free-elastic-licence">AI alert triage on the free Elastic licence</a></li>
+<li><a href="/nis2-incident-reporting-siem">NIS2 incident reporting with a SIEM</a></li>
+</ul>
+</div></main>
+<footer><div class="wrap"><span>© 2026 Ardea</span><a href="/">Home</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@ardeasecurity.com">support@ardeasecurity.com</a></div></footer>
+</body>
+</html>
