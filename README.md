@@ -17,7 +17,8 @@ _The demo, with sample alerts. The verdicts shown are examples, not real results
 
 | I want to... | Do this |
 |---|---|
-| **See it in 2 minutes** (no Elastic, no AI model needed) | `git clone https://github.com/GikaBites/ardea.git && cd ardea && docker compose -f docker-compose.demo.yml up -d --build`, then open https://localhost:8443 and sign in as `demo` / `demo` |
+| **See it in your browser** (nothing to install, needs a GitHub account) | [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/GikaBites/Ardea?quickstart=1), wait about 2 minutes until the demo opens in a new tab, then sign in as `demo` / `demo` |
+| **Run the demo on my computer** (Docker; no Elastic, no AI model needed) | `git clone https://github.com/GikaBites/ardea.git && cd ardea && docker compose -f docker-compose.demo.yml up -d`, then open https://localhost:8443 and sign in as `demo` / `demo`. Works with Docker Desktop on Windows and Mac too |
 | **Run it on my alerts** (Linux server with Docker, Ollama on the same server or your network) | `curl -fsSL https://raw.githubusercontent.com/GikaBites/Ardea/main/install.sh \| bash`, then **Settings → Start here** |
 
 The **Community edition is free** for one Elastic cluster, with full AI triage and all safety rules. It works
@@ -53,13 +54,21 @@ Videos: [Ardea in 37 seconds](https://ardeasecurity.com/ardea-promo-wide.mp4) ·
 
 ```bash
 git clone https://github.com/GikaBites/ardea.git && cd ardea
-docker compose -f docker-compose.demo.yml up -d --build
+docker compose -f docker-compose.demo.yml up -d
 ```
 
-Open https://localhost:8443, accept the browser warning (a certificate made on your computer) and sign in
+This works on Linux and with Docker Desktop on Windows and Mac (Intel or Apple silicon). It downloads a
+ready-made image, so it starts in about a minute; if the download is not possible, it builds the image on your
+computer instead (a few minutes). Open https://localhost:8443, accept the browser warning (a certificate made on your computer) and sign in
 as `demo` / `demo`. The demo holds about eight weeks of sample alerts and five example investigations (written by hand to show the UI), with all
 paid features switched on. It needs no Elastic and no Ollama, and it is reachable only from your computer.
 Remove it with `docker compose -f docker-compose.demo.yml down -v`.
+
+**No Docker?** Open the same demo in GitHub Codespaces:
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/GikaBites/Ardea?quickstart=1).
+It runs on a GitHub-hosted machine in your own GitHub account, within GitHub's free monthly Codespaces hours,
+and opens the console in a new browser tab (sign in as `demo` / `demo`). Stop or delete the codespace at
+https://github.com/codespaces when you are done.
 
 ## How it works
 

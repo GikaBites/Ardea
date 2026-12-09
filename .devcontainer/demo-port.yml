@@ -1,0 +1,6 @@
+# Used only by the Codespaces demo (.devcontainer/devcontainer.json): makes the demo's web console reachable
+# on port 8080, which Codespaces then opens in your browser over its own HTTPS link.
+services:
+  publisher:
+    ports:
+      - "127.0.0.1:8080:5000"
