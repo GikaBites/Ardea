@@ -1,0 +1,16 @@
+// Ardea demo in GitHub Codespaces: sample alerts in the web console, in your browser, nothing to install.
+// It starts the same demo as docker-compose.demo.yml (no Elastic, no AI model) and opens it in a new tab.
+// Sign in as demo / demo.
+{
+  "name": "Ardea demo",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "hostRequirements": { "cpus": 2, "memory": "4gb" },
+  "postStartCommand": "docker compose -f docker-compose.demo.yml -f .devcontainer/demo-port.yml up -d",
+  "forwardPorts": [8080],
+  "portsAttributes": {
+    "8080": { "label": "Ardea demo (sign in as demo / demo)", "onAutoForward": "openBrowser" }
+  }
+}
