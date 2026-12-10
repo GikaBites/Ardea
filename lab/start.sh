@@ -11,7 +11,7 @@ fi
 
 echo "Starting the Ardea lab: Elasticsearch, Kibana, Ollama and Ardea."
 echo "The first start downloads about 6 GB (containers and the AI model) and takes 5-15 minutes."
-$SUDO docker compose up -d
+$SUDO docker compose up -d lab-setup
 
 echo
 echo "Setting up (rules, read-only keys, the AI model, a month of normal activity, the attacks)..."
@@ -25,6 +25,7 @@ code=$($SUDO docker inspect --format '{{.State.ExitCode}}' "$($SUDO docker compo
 if [ "$code" != "0" ]; then
   echo "Setup failed. See: $SUDO docker compose logs lab-setup"; exit 1
 fi
+$SUDO docker compose up -d
 
 pass=""
 for _ in $(seq 1 30); do
@@ -42,7 +43,7 @@ The lab is running.
   Kibana:  http://localhost:5601    user elastic, password ${LAB_ELASTIC_PASSWORD:-ardea-lab}
 
 Five simulated alerts are waiting. Ardea investigates them one by one with the local AI model:
-about 1 minute each with a GPU, 10-15 minutes each on a CPU. Open an alert in Ardea to see
+about 1 minute each with a GPU, 10-30 minutes each on a CPU. Open an alert in Ardea to see
 the verdict, the evidence and every query the model made.
 
   More attacks:  $SUDO docker compose run --rm attacks

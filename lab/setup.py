@@ -162,9 +162,13 @@ def main():
         (OUT / "history-written").write_text("yes\n")
         say(f"wrote {n} events of normal activity (last 30 days)")
     pull_model()
+    if (OUT / "attacks-written").exists():
+        say("lab ready (the first attacks were written before). More: docker compose run --rm attacks")
+        return
     # The rules run every minute; wait a little so they are scheduled before the attacks arrive.
     time.sleep(70)
     n = scenarios.write(call, ES, with_history=False, with_attacks=True)
+    (OUT / "attacks-written").write_text("yes\n")
     say(f"simulated attacks written ({n} events). Alerts appear in Kibana within 2 minutes,")
     say("and Ardea picks them up within 5. Run more later: docker compose run --rm attacks")
 

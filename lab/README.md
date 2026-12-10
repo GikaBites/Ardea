@@ -33,7 +33,7 @@ The first start downloads about 6 GB and takes 5-15 minutes. Then:
 | Ardea | https://localhost:8443 (accept the browser warning) | `admin`, password printed by `start.sh` |
 | Kibana | http://localhost:5601 | `elastic` / `ardea-lab` |
 
-Ardea investigates the five alerts one by one: about **1 minute each with a GPU, 10-15 minutes each on a
+Ardea investigates the five alerts one by one: about **1 minute each with a GPU, 10-30 minutes each on a
 CPU**. Open an alert to see the verdict, the evidence it cites and, under **Investigation trail**, every
 query the model ran and every answer it gave.
 
