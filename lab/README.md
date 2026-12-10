@@ -51,6 +51,9 @@ The AI does not see this table. Compare its verdicts with it, and look at how it
 A small model can still get one wrong; that is why Ardea's safety rules send uncertain and high-impact
 alerts to a person instead of closing them.
 
+A recorded run with the default model on a 4-core CPU, every step shown, is at
+<https://ardeasecurity.com/watch-ai-investigate>.
+
 ## More
 
 - **Another round of attacks:** `docker compose run --rm attacks` (new times and ids, same five stories)
