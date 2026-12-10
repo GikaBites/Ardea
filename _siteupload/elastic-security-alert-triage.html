@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How to triage Elastic Security alerts: a simple routine · Ardea</title>
+<link rel="canonical" href="https://ardeasecurity.com/elastic-security-alert-triage">
+<meta name="description" content="A simple routine for triaging Elastic Security alerts: what to check first, when to close an alert, when to escalate, and how to automate it.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Ardea">
+<meta property="og:url" content="https://ardeasecurity.com/elastic-security-alert-triage">
+<meta property="og:title" content="How to triage Elastic Security alerts">
+<meta property="og:description" content="A simple routine for triaging Elastic Security alerts: what to check first, when to close an alert, when to escalate, and how to automate it.">
+<meta property="og:image" content="https://ardeasecurity.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"How to triage Elastic Security alerts","description":"A simple routine for triaging Elastic Security alerts: what to check first, when to close an alert, when to escalate, and how to automate it.","url":"https://ardeasecurity.com/elastic-security-alert-triage","mainEntityOfPage":"https://ardeasecurity.com/elastic-security-alert-triage","datePublished":"2026-11-21","dateModified":"2026-11-21","inLanguage":"en","image":"https://ardeasecurity.com/og.png","author":{"@type":"Organization","name":"Ardea","url":"https://ardeasecurity.com/"},"publisher":{"@type":"Organization","name":"Ardea","url":"https://ardeasecurity.com/","logo":{"@type":"ImageObject","url":"https://ardeasecurity.com/icon-512.png"}}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Ardea","item":"https://ardeasecurity.com/"},{"@type":"ListItem","position":2,"name":"Guides","item":"https://ardeasecurity.com/#guides"},{"@type":"ListItem","position":3,"name":"Elastic Security alert triage","item":"https://ardeasecurity.com/elastic-security-alert-triage"}]}]}</script>
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+:root { --bg:#f6f7fb; --surface:#fff; --ink:#10182b; --ink-2:#3f4a64; --muted:#687390; --line:#e1e5ef; --accent:#4757d6; --accent-soft:#eceffe; --warn-soft:#fff4e0; --warn:#8a4b00; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0b111c; --surface:#121b2c; --ink:#e7ecf7; --ink-2:#b3bdd3; --muted:#8994ae; --line:#223049; --accent:#8fa2ff; --accent-soft:rgba(143,162,255,.13); --warn-soft:rgba(245,160,74,.14); --warn:#f8bd7c; } }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--ink); font:400 17px/1.7 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing:antialiased }
+a { color:var(--accent) }
+.top { border-bottom:1px solid var(--line); background:var(--surface) }
+.top .wrap { display:flex; align-items:center; justify-content:space-between; padding-top:14px; padding-bottom:14px }
+.brand { display:flex; align-items:center; gap:10px; font:700 20px "Manrope", "Inter", sans-serif; color:var(--ink); text-decoration:none }
+.brand svg { width:28px; height:28px }
+.wrap { max-width:780px; margin:0 auto; padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)) }
+main { padding:48px 0 72px }
+h1, h2 { font-family:"Manrope", "Inter", sans-serif; letter-spacing:-0.015em; line-height:1.2 }
+h1 { font-size:2.2rem; margin:0 0 8px }
+h2 { font-size:1.25rem; margin:36px 0 8px }
+.meta { color:var(--muted); margin:0 0 28px }
+p, li { color:var(--ink-2) }
+ul { padding-left:1.2em }
+code { font:400 .88em "JetBrains Mono", ui-monospace, monospace; background:var(--accent-soft); padding:1px 5px; border-radius:5px; color:var(--ink) }
+.fill { background:var(--warn-soft); color:var(--warn); padding:1px 6px; border-radius:5px; font-weight:600 }
+.box { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:18px 22px; margin:20px 0 }
+footer { border-top:1px solid var(--line); color:var(--muted); font-size:.9rem; padding:24px 0 40px }
+footer .wrap { display:flex; flex-wrap:wrap; gap:8px 20px }
+
+.top nav { display:flex; gap:18px; font-size:.95rem }
+.top nav a { text-decoration:none }
+.crumbs { font-size:.9rem; color:var(--muted); margin:0 0 18px }
+.crumbs a { color:var(--muted) }
+h3 { font-family:"Manrope", "Inter", sans-serif; font-size:1.05rem; margin:24px 0 6px; color:var(--ink) }
+.lead { font-size:1.12rem }
+.box h2 { margin-top:0 }
+.btn { display:inline-block; background:var(--accent); color:#fff; text-decoration:none; font-weight:600; padding:10px 18px; border-radius:10px; margin:6px 12px 0 0 }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn { color:#0b111c } }
+.more { list-style:none; padding:0 }
+.more li { margin:6px 0 }
+table { border-collapse:collapse; width:100%; font-size:.95rem; margin:12px 0 }
+th, td { text-align:left; border-bottom:1px solid var(--line); padding:8px 10px 8px 0; vertical-align:top; color:var(--ink-2) }
+th { color:var(--ink) }
+.tablewrap { overflow-x:auto }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="/"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="sh" x1="0.15" y1="0" x2="0.85" y2="1"><stop offset="0" stop-color="#8b9dff"/><stop offset="1" stop-color="#3b4ab9"/></linearGradient></defs><path d="M50 4 L88 16 V46 C88 72,72 88,50 96 C28 88,12 72,12 46 V16 Z" fill="url(#sh)"/><g fill="#fff"><path d="M49 81 C 37 70, 29 55, 25 36 C 37 46, 46 60, 49 81 Z" opacity=".7"/><path d="M51 81 C 63 70, 71 55, 75 36 C 63 46, 54 60, 51 81 Z" opacity=".7"/><path d="M50 14 C 58.5 30, 60.5 48, 56.5 60 L 52.4 57.6 L 55 64.6 C 53.8 70.5, 52 75.5, 50 82 C 41 60, 41.5 34, 50 14 Z"/></g></svg>Ardea</a><nav aria-label="Main"><a href="/#how">How it works</a><a href="/#pricing">Pricing</a><a href="/#install">Install</a></nav></div></header>
+<main><div class="wrap">
+<p class="crumbs"><a href="/">Ardea</a> › <a href="/#guides">Guides</a> › Elastic Security alert triage</p>
+<article>
+<h1>How to triage Elastic Security alerts</h1>
+<p class="meta">Guide · Updated 21 November 2026</p>
+<p class="lead">Triage means deciding, for each alert, what it is and what happens next. Done by hand, most of the time goes on alerts that turn out to be harmless. A fixed routine makes each one faster and the decisions easier to check later.</p>
+
+<h2>The four possible answers</h2>
+<p>Every alert in Elastic Security ends up as one of these:</p>
+<ul>
+<li><b>True positive:</b> real malicious or unauthorised activity. It needs a response.</li>
+<li><b>Benign positive:</b> the rule worked correctly, but the activity is legitimate, for example a backup script that deletes old files. This is most of the "noise" in a typical SOC.</li>
+<li><b>False positive:</b> the rule fired on something it should not have matched. The rule itself needs fixing.</li>
+<li><b>Needs more work:</b> the evidence is missing or contradicts itself, so a person has to look deeper.</li>
+</ul>
+<p>Keeping benign and false positives apart matters: a benign positive is solved with a narrow exception, a false positive with a change to the rule.</p>
+
+<h2>Where to start</h2>
+<p>Open <i>Security → Alerts</i> in Kibana and sort by risk score or severity, so the most dangerous alerts come first. If one rule fires on many computers at once, treat that group as one problem: look at a few of them closely, and if they are the same, handle the rest together.</p>
+
+<h2>A routine for every alert</h2>
+<h3>1. Read the rule</h3>
+<p>Open the rule and read what it looks for, its MITRE ATT&amp;CK tactic and its risk score. The rule description often says which legitimate programs are known to trigger it.</p>
+<h3>2. Look at the process tree</h3>
+<p>Which program started the one in the alert, and what did it start next? The event analyzer in Elastic Security shows this for Elastic Defend and Sysmon events. A scheduled task that starts a script in a known folder tells a very different story from a Word document that starts PowerShell.</p>
+<h3>3. Check the history</h3>
+<p>Has the same command line run on this computer, as this user, before? Search the last 30 days of events. Something that happens every night at the same time, only on one server, only as one service account, is very likely routine. Something seen for the first time deserves more care.</p>
+<h3>4. Look for related alerts</h3>
+<p>Search for other alerts on the same host and the same user in the 48 hours before. One odd alert on its own is common. Several different alerts on one computer within an hour is a pattern worth a closer look.</p>
+<h3>5. Decide, and write down why</h3>
+<p>Write the verdict together with the facts behind it: "same command line on 30 of the last 30 days, started by Task Scheduler, no other alerts on the host". A short note like this lets a colleague check the decision in seconds, and it helps you tune the rule later.</p>
+<h3>6. Close it or escalate it</h3>
+<p>Set the alert status to <i>Closed</i> when it is routine, or <i>Acknowledged</i> and add it to a case when it needs work. If the same harmless pattern keeps coming back, plan a fix so you stop seeing it (see <a href="/reduce-false-positives-elastic-security">how to reduce false positives</a>).</p>
+
+<h2>Alerts you should never close quickly</h2>
+<p>Some alerts are too risky to close on a short look, even when they look familiar:</p>
+<ul>
+<li>Credential access, such as reading memory of the LSASS process or dumping password hashes.</li>
+<li>Lateral movement, such as remote services or new admin logins between computers.</li>
+<li>Impact and exfiltration, such as mass file changes or large uploads.</li>
+<li>Anything that resembles an alert your team already confirmed as malicious.</li>
+<li>Command lines or file names that contain odd text addressed to a reader, which can be an attempt to mislead whoever reads them.</li>
+</ul>
+
+<h2>Write down what you know about your network</h2>
+<p>Many decisions come down to facts only your team knows: where the backup scripts live, how service accounts are named, which subnet the vulnerability scanner uses. Keep these in one short list. It makes triage faster for new team members, and it is exactly the context an automated tool needs too.</p>
+
+<h2>Automating the first look</h2>
+<p>The routine above is the same for every alert, which makes it a good job for software. <a href="/">Ardea</a> runs these steps on your own server: for each new Elastic Security alert it collects the process tree, the 30-day history and the related alerts with read-only queries, lets a local AI model write a verdict that cites the evidence, and closes only clearly routine alerts. The high-impact alerts listed above always go to a person. Your team still sees every query and can correct any verdict.</p>
+<p>Whether you automate it or not, the important part is the same: a fixed routine, evidence for every decision, and a person for anything uncertain.</p>
+</article>
+<div class="box">
+<h2>Try Ardea</h2>
+<p>Ardea is free software for your own server. A local AI model takes the first look at every Elastic Security alert, closes the routine ones with evidence, and sends anything uncertain to a person.</p>
+<a class="btn" href="/#install">How to install</a><a href="/#demo">Try the demo first</a>
+</div>
+<h2>More guides</h2>
+<ul class="more">
+<li><a href="/reduce-false-positives-elastic-security">How to reduce false positives in Elastic Security</a></li>
+<li><a href="/local-llm-alert-triage">Local LLM alert triage: models, hardware and safety</a></li>
+<li><a href="/soc-alert-fatigue">Alert fatigue in a small SOC: a practical plan</a></li>
+<li><a href="/ai-triage-free-elastic-licence">AI alert triage on the free Elastic licence</a></li>
+<li><a href="/elastic-read-only-api-key">How to create a read-only Elastic API key</a></li>
+<li><a href="/nis2-incident-reporting-siem">NIS2 incident reporting with a SIEM</a></li>
+</ul>
+</div></main>
+<footer><div class="wrap"><span>© 2026 Ardea</span><a href="/">Home</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@ardeasecurity.com">support@ardeasecurity.com</a></div></footer>
+</body>
+</html>

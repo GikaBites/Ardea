@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI auto-close for Elastic alerts on the free licence · Ardea</title>
+<link rel="canonical" href="https://ardeasecurity.com/ai-auto-close-alerts-free-elastic">
+<meta name="description" content="Elastic's own SOC now lets AI close alerts under five strict conditions. What those rules are, how to copy them, and how to get AI triage on the free Elastic licence with a local model.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Ardea">
+<meta property="og:url" content="https://ardeasecurity.com/ai-auto-close-alerts-free-elastic">
+<meta property="og:title" content="Elastic lets AI close 12% of its SOC cases. Here is how to do it on the free licence">
+<meta property="og:description" content="Elastic's own SOC now lets AI close alerts under five strict conditions. What those rules are, how to copy them, and how to get AI triage on the free Elastic licence with a local model.">
+<meta property="og:image" content="https://ardeasecurity.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"Elastic lets AI close 12% of its SOC cases. Here is how to do it on the free licence","description":"Elastic's own SOC now lets AI close alerts under five strict conditions. What those rules are, how to copy them, and how to get AI triage on the free Elastic licence with a local model.","url":"https://ardeasecurity.com/ai-auto-close-alerts-free-elastic","mainEntityOfPage":"https://ardeasecurity.com/ai-auto-close-alerts-free-elastic","datePublished":"2026-12-10","dateModified":"2026-12-10","inLanguage":"en","image":"https://ardeasecurity.com/og.png","author":{"@type":"Organization","name":"Ardea","url":"https://ardeasecurity.com/"},"publisher":{"@type":"Organization","name":"Ardea","url":"https://ardeasecurity.com/","logo":{"@type":"ImageObject","url":"https://ardeasecurity.com/icon-512.png"}}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Ardea","item":"https://ardeasecurity.com/"},{"@type":"ListItem","position":2,"name":"Guides","item":"https://ardeasecurity.com/#guides"},{"@type":"ListItem","position":3,"name":"AI auto-close on free Elastic","item":"https://ardeasecurity.com/ai-auto-close-alerts-free-elastic"}]}]}</script>
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+:root { --bg:#f6f7fb; --surface:#fff; --ink:#10182b; --ink-2:#3f4a64; --muted:#687390; --line:#e1e5ef; --accent:#4757d6; --accent-soft:#eceffe; --warn-soft:#fff4e0; --warn:#8a4b00; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0b111c; --surface:#121b2c; --ink:#e7ecf7; --ink-2:#b3bdd3; --muted:#8994ae; --line:#223049; --accent:#8fa2ff; --accent-soft:rgba(143,162,255,.13); --warn-soft:rgba(245,160,74,.14); --warn:#f8bd7c; } }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--ink); font:400 17px/1.7 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing:antialiased }
+a { color:var(--accent) }
+.top { border-bottom:1px solid var(--line); background:var(--surface) }
+.top .wrap { display:flex; align-items:center; justify-content:space-between; padding-top:14px; padding-bottom:14px }
+.brand { display:flex; align-items:center; gap:10px; font:700 20px "Manrope", "Inter", sans-serif; color:var(--ink); text-decoration:none }
+.brand svg { width:28px; height:28px }
+.wrap { max-width:780px; margin:0 auto; padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)) }
+main { padding:48px 0 72px }
+h1, h2 { font-family:"Manrope", "Inter", sans-serif; letter-spacing:-0.015em; line-height:1.2 }
+h1 { font-size:2.2rem; margin:0 0 8px }
+h2 { font-size:1.25rem; margin:36px 0 8px }
+.meta { color:var(--muted); margin:0 0 28px }
+p, li { color:var(--ink-2) }
+ul { padding-left:1.2em }
+code { font:400 .88em "JetBrains Mono", ui-monospace, monospace; background:var(--accent-soft); padding:1px 5px; border-radius:5px; color:var(--ink) }
+.fill { background:var(--warn-soft); color:var(--warn); padding:1px 6px; border-radius:5px; font-weight:600 }
+.box { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:18px 22px; margin:20px 0 }
+footer { border-top:1px solid var(--line); color:var(--muted); font-size:.9rem; padding:24px 0 40px }
+footer .wrap { display:flex; flex-wrap:wrap; gap:8px 20px }
+
+.top nav { display:flex; gap:18px; font-size:.95rem }
+.top nav a { text-decoration:none }
+.crumbs { font-size:.9rem; color:var(--muted); margin:0 0 18px }
+.crumbs a { color:var(--muted) }
+h3 { font-family:"Manrope", "Inter", sans-serif; font-size:1.05rem; margin:24px 0 6px; color:var(--ink) }
+.lead { font-size:1.12rem }
+.box h2 { margin-top:0 }
+.btn { display:inline-block; background:var(--accent); color:#fff; text-decoration:none; font-weight:600; padding:10px 18px; border-radius:10px; margin:6px 12px 0 0 }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn { color:#0b111c } }
+.more { list-style:none; padding:0 }
+.more li { margin:6px 0 }
+table { border-collapse:collapse; width:100%; font-size:.95rem; margin:12px 0 }
+th, td { text-align:left; border-bottom:1px solid var(--line); padding:8px 10px 8px 0; vertical-align:top; color:var(--ink-2) }
+th { color:var(--ink) }
+.tablewrap { overflow-x:auto }
+pre { overflow-x:auto; font-size:.9rem; line-height:1.5; white-space:pre }
+pre code { background:none; padding:0; border-radius:0 }
+ol { padding-left:1.4em }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="/"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="sh" x1="0.15" y1="0" x2="0.85" y2="1"><stop offset="0" stop-color="#8b9dff"/><stop offset="1" stop-color="#3b4ab9"/></linearGradient></defs><path d="M50 4 L88 16 V46 C88 72,72 88,50 96 C28 88,12 72,12 46 V16 Z" fill="url(#sh)"/><g fill="#fff"><path d="M49 81 C 37 70, 29 55, 25 36 C 37 46, 46 60, 49 81 Z" opacity=".7"/><path d="M51 81 C 63 70, 71 55, 75 36 C 63 46, 54 60, 51 81 Z" opacity=".7"/><path d="M50 14 C 58.5 30, 60.5 48, 56.5 60 L 52.4 57.6 L 55 64.6 C 53.8 70.5, 52 75.5, 50 82 C 41 60, 41.5 34, 50 14 Z"/></g></svg>Ardea</a><nav aria-label="Main"><a href="/#how">How it works</a><a href="/#pricing">Pricing</a><a href="/#install">Install</a></nav></div></header>
+<main><div class="wrap">
+<p class="crumbs"><a href="/">Ardea</a> › <a href="/#guides">Guides</a> › AI auto-close on free Elastic</p>
+<article>
+<h1>Elastic lets AI close 12% of its SOC cases. Here is how to do it on the free licence</h1>
+<p class="meta">Guide · 10 December 2026</p>
+<p class="lead">On 3 December Elastic described how its own security team now lets AI close alerts with no analyst involved: 12% of their cases. The interesting part is not the AI. It is the five strict rules that decide when the AI may close something. This guide explains those rules, how to use the same idea in your own SOC, and how to do it if you run Elastic Security on the free licence.</p>
+
+<h2>What Elastic did</h2>
+<p>In <a href="https://elastic.co/security-labs/blog/ai-alert-triage-auto-close-soc-cases" target="_blank" rel="noopener">“How Elastic's SOC decided to let AI close 12% of cases on its own”</a>, Elastic Security Labs explains that AI agents triage alerts in their SOC. A case is closed without a person only when all five of these are true:</p>
+<ol>
+<li>The alert is medium severity.</li>
+<li>The AI's verdict is benign.</li>
+<li>The AI is at least 90% sure.</li>
+<li>The rule is common: it made at least three cases in the last 30 days.</li>
+<li>The same rule was benign or a false positive in at least 90% of its last 50 cases.</li>
+</ol>
+<p>According to the post, 12% of cases closed this way, another 16% were cleared by an analyst with one click, and the AI was right 98.1% of the time when it was at least 90% sure.</p>
+
+<h2>The lesson: the rules matter more than the model</h2>
+<p>None of the five conditions is about how clever the model is. They limit <i>where</i> the AI may act on its own: only on alerts that are common, not severe, and historically harmless, and only when the model is very sure. Everything else still goes to a person, with the AI's notes attached.</p>
+<p>You can copy that idea with any tool, or even by hand:</p>
+<ul>
+<li><b>Start with your noisiest rules.</b> Most alert volume comes from a few rules. Our free <a href="https://github.com/GikaBites/Ardea/tree/main/noise-report" target="_blank" rel="noopener">alert noise report</a> lists them, with how many alerts were repeats, in about a minute. It is read-only.</li>
+<li><b>Never auto-close high-impact alerts.</b> Credential access, lateral movement and anything high or critical should always reach a person.</li>
+<li><b>Demand high confidence and evidence.</b> A closing verdict should cite the log events it is based on, so anyone can check it.</li>
+<li><b>Use your own history.</b> If analysts ever marked a similar alert as a real attack, it should not be closed automatically again.</li>
+<li><b>Measure before you trust.</b> Run the AI next to your analysts for a few weeks and compare, before letting it close anything.</li>
+</ul>
+
+<h2>The catch on the free licence</h2>
+<p>Elastic's built-in AI triage, Attack Discovery and AI Assistant are part of its Enterprise subscription (<a href="https://www.elastic.co/pricing/self-managed" target="_blank" rel="noopener">Elastic's self-managed plans</a>). If you run Elastic Security on the free licence, which many small teams do, those features are not available. Elastic's AI also connects to an LLM provider, so you need to decide whether alert data may go to that provider.</p>
+
+<h2>AI auto-close on the free licence, with a local model</h2>
+<p><a href="/">Ardea</a> is free software that does this next to your Elastic, on your own server. A local model in <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a> investigates each new alert with read-only queries and writes a verdict that cites its evidence. Its rules for closing are in code, close to Elastic's idea:</p>
+<ul>
+<li>A minimum confidence before anything is closed (70% by default; set it to 90% to match Elastic).</li>
+<li>Tactics such as credential access always go to a person, whatever the model says.</li>
+<li>If an analyst marked a similar alert as a true positive, the new one is never closed automatically.</li>
+<li>A short second check runs before every closure (on by default), and suspected hidden instructions in log data always go to a person.</li>
+</ul>
+<p>Unlike Elastic's SOC, Ardea does not yet look at a rule's benign rate over its last 50 cases. You can get close by marking the rules you are not ready to trust as never auto-close.</p>
+<p>The Community edition is free for one Elastic cluster and works with the free Elastic licence. No alert data leaves your network.</p>
+
+<h2>Three ways to start, smallest first</h2>
+<ol>
+<li><b>Measure your noise</b> (5 minutes, read-only, nothing to install): the <a href="https://github.com/GikaBites/Ardea/tree/main/noise-report" target="_blank" rel="noopener">alert noise report</a>.</li>
+<li><b>See Ardea in your browser</b> (2 minutes, sample data): <a href="https://codespaces.new/GikaBites/Ardea?quickstart=1" target="_blank" rel="noopener">open the demo</a>.</li>
+<li><b>Install it on your alerts</b>: one command, then paste two read-only API keys. See the <a href="/#install">install section</a>.</li>
+</ol>
+<p>Whatever you choose, start in a mode where the AI only suggests, and compare its verdicts with your analysts' before you let it close anything.</p>
+</article>
+<div class="box">
+<h2>Try Ardea</h2>
+<p>Free software for your own server. A local AI model takes the first look at every Elastic Security alert, closes the routine ones with evidence, and sends anything uncertain to a person.</p>
+<a class="btn" href="https://codespaces.new/GikaBites/Ardea?quickstart=1" target="_blank" rel="noopener">Try it in your browser</a><a href="/#install">How to install</a>
+</div>
+<h2>More guides</h2>
+<ul class="more">
+<li><a href="/ai-triage-free-elastic-licence">AI alert triage on the free Elastic licence</a></li>
+<li><a href="/reduce-false-positives-elastic-security">How to reduce false positives in Elastic Security</a></li>
+<li><a href="/local-llm-alert-triage">Local LLM alert triage: models, hardware and safety</a></li>
+<li><a href="/soc-alert-fatigue">Alert fatigue in a small SOC: a practical plan</a></li>
+<li><a href="/elastic-read-only-api-key">How to create a read-only Elastic API key</a></li>
+</ul>
+</div></main>
+<footer><div class="wrap"><span>© 2026 Ardea</span><a href="/">Home</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@ardeasecurity.com">support@ardeasecurity.com</a></div></footer>
+</body>
+</html>
