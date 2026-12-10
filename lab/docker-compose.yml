@@ -1,0 +1,180 @@
+# Ardea home SOC lab: Elastic Security + a local AI model + simulated attacks + Ardea, on one computer.
+#
+#   cd lab && ./start.sh                     (or: docker compose up -d, then see README.md)
+#   docker compose run --rm attacks          a new round of the five simulated attacks
+#   docker compose down -v                   stop and delete everything
+#
+# Needs Docker with about 12 GB of free memory and 15 GB of disk. A separate project from a real Ardea
+# install (own name, volumes and network). Kibana and Ardea are reachable from this computer only.
+# Everything in it is made up: no real malware runs, the attacks are log events.
+name: ardea-lab
+
+x-lab-env: &lab-env
+  ELASTIC_PASSWORD: ${LAB_ELASTIC_PASSWORD:-ardea-lab}
+  KIBANA_SYSTEM_PASSWORD: ${LAB_KIBANA_PASSWORD:-ardea-lab-kibana}
+  LAB_MODEL: ${LAB_MODEL:-qwen3:4b-instruct-2507-q4_K_M}
+
+x-db-env: &db-env
+  TZ: ${TZ:-UTC}
+  POSTGRES_HOST: db
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: ardea_lab
+  POSTGRES_USER: ardea_lab
+  POSTGRES_PASSWORD: ardea_lab
+
+services:
+  elasticsearch:
+    image: elasticsearch:9.2.0
+    environment:
+      discovery.type: single-node
+      ELASTIC_PASSWORD: ${LAB_ELASTIC_PASSWORD:-ardea-lab}
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"
+      xpack.license.self_generated.type: basic
+      ES_JAVA_OPTS: -Xms1g -Xmx1g
+    volumes: [es_data:/usr/share/elasticsearch/data]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -o /dev/null -w '%{http_code}' localhost:9200 | grep -q 401"]
+      interval: 10s
+      retries: 30
+    networks: [lab]
+
+  kibana:
+    image: kibana:9.2.0
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      ELASTICSEARCH_USERNAME: kibana_system
+      ELASTICSEARCH_PASSWORD: ${LAB_KIBANA_PASSWORD:-ardea-lab-kibana}
+      XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY: ardea-lab-only-encryption-key-0123456789
+      XPACK_SECURITY_ENCRYPTIONKEY: ardea-lab-only-security-key-01234567890123
+      XPACK_REPORTING_ENCRYPTIONKEY: ardea-lab-only-reporting-key-0123456789012
+      TELEMETRY_OPTIN: "false"
+    ports: ["127.0.0.1:5601:5601"]
+    depends_on: { elasticsearch: { condition: service_healthy } }
+    networks: [lab]
+
+  ollama:
+    image: ollama/ollama:0.12.6
+    environment:
+      OLLAMA_KEEP_ALIVE: "-1"
+      OLLAMA_NUM_PARALLEL: "1"
+    volumes: [ollama_models:/root/.ollama]
+    networks: [lab]
+    # NVIDIA GPU (much faster): install the NVIDIA Container Toolkit, then uncomment:
+    # deploy: { resources: { reservations: { devices: [{ driver: nvidia, count: all, capabilities: [gpu] }] } } }
+
+  # One-time setup: rules, read-only API keys, the AI model, 30 days of normal activity, the attacks.
+  lab-setup:
+    image: python:3.14-slim
+    working_dir: /lab
+    command: ["python", "-u", "setup.py"]
+    environment: *lab-env
+    volumes:
+      - ./setup.py:/lab/setup.py:ro
+      - ./scenarios.py:/lab/scenarios.py:ro
+      - ../elastic/roles.json:/roles.json:ro
+      - lab_out:/out
+    depends_on: { elasticsearch: { condition: service_healthy }, kibana: { condition: service_started },
+                  ollama: { condition: service_started } }
+    networks: [lab]
+
+  # docker compose run --rm attacks   writes a new round of the five scenarios
+  attacks:
+    image: python:3.14-slim
+    working_dir: /lab
+    command: ["python", "-u", "scenarios.py"]
+    profiles: ["attacks"]
+    environment: *lab-env
+    volumes:
+      - ./setup.py:/lab/setup.py:ro
+      - ./scenarios.py:/lab/scenarios.py:ro
+      - ../elastic/roles.json:/roles.json:ro
+      - lab_out:/out
+    networks: [lab]
+
+  # ---- Ardea (Community edition), the same containers as a real install ----
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ardea_lab
+      POSTGRES_USER: ardea_lab
+      POSTGRES_PASSWORD: ardea_lab
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - ../db/init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ardea_lab -d ardea_lab"]
+      interval: 5s
+      retries: 20
+    networks: [lab]
+
+  fetcher:
+    image: ghcr.io/gikabites/ardea-fetcher:latest
+    build: ../fetcher
+    pull_policy: missing
+    entrypoint: ["sh", "-c", "set -a; . /out/ardea.env; set +a; exec python -u fetcher.py"]
+    environment:
+      <<: *db-env
+      ELASTIC_URL: http://elasticsearch:9200
+      KIBANA_BASE_URL: http://localhost:5601
+      SIEM_NAME: Lab Elastic
+      FETCH_INTERVAL_SECONDS: "60"
+      FETCH_INITIAL_LOOKBACK_HOURS: "2"
+    volumes: [lab_out:/out:ro, settings_keys:/app/keys]
+    depends_on: { db: { condition: service_healthy }, lab-setup: { condition: service_completed_successfully } }
+    networks: [lab]
+
+  worker:
+    image: ghcr.io/gikabites/ardea-worker:latest
+    build: ../worker
+    pull_policy: missing
+    entrypoint: ["sh", "-c", "set -a; . /out/ardea.env; set +a; exec python -u worker.py"]
+    environment:
+      <<: *db-env
+      ELASTIC_URL: http://elasticsearch:9200
+      KIBANA_BASE_URL: http://localhost:5601
+      SIEM_NAME: Lab Elastic
+      LLM_URL: http://ollama:11434
+      LLM_MODEL: ${LAB_MODEL:-qwen3:4b-instruct-2507-q4_K_M}
+      LLM_NUM_CTX: ${LAB_NUM_CTX:-16384}
+      LLM_KEEP_ALIVE: "-1"
+      AGENT_MAX_WALL_SECONDS: "2400"
+      WORKER_LEASE_MINUTES: "60"
+      ARDEA_PUBLIC_URL: https://localhost:8443
+    volumes: [lab_out:/out:ro, settings_keys:/app/keys]
+    depends_on: { db: { condition: service_healthy }, lab-setup: { condition: service_completed_successfully } }
+    networks: [lab]
+
+  publisher:
+    image: ghcr.io/gikabites/ardea-publisher:latest
+    build: ../publisher
+    pull_policy: missing
+    environment:
+      <<: *db-env
+      KIBANA_BASE_URL: http://localhost:5601
+    depends_on: { db: { condition: service_healthy } }
+    networks: [lab]
+
+  caddy:
+    image: caddy:2.11.6-alpine@sha256:d44355d3c2149dc580ce2cac735955d1c08d3d00882c30489c241aa51a5c10d9
+    environment:
+      ARDEA_SITE_ADDRESS: localhost
+      ARDEA_DEFAULT_SNI: localhost
+      ARDEA_TLS: internal
+    ports: ["127.0.0.1:8443:443"]
+    volumes:
+      - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [publisher]
+    networks: [lab]
+
+networks:
+  lab:
+
+volumes:
+  es_data:
+  ollama_models:
+  lab_out:
+  db_data:
+  settings_keys:
+  caddy_data:

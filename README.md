@@ -20,6 +20,7 @@ _The demo, with sample alerts. The verdicts shown are examples, not real results
 | **See it in your browser** (nothing to install, needs a GitHub account) | [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/GikaBites/Ardea?quickstart=1), wait about 2 minutes until the demo opens in a new tab, then sign in as `demo` / `demo` |
 | **Measure my alert noise first** (5 minutes, read-only, no AI model) | Run the free [alert noise report](noise-report/): your noisiest rules, how many alerts were repeats, and the hours they cost |
 | **Run the demo on my computer** (Docker; no Elastic, no AI model needed) | `git clone https://github.com/GikaBites/ardea.git && cd ardea && docker compose -f docker-compose.demo.yml up -d`, then open https://localhost:8443 and sign in as `demo` / `demo`. Works with Docker Desktop on Windows and Mac too |
+| **Watch the AI investigate real attacks** (home lab, about 12 GB of free memory, no Elastic of your own) | `git clone https://github.com/GikaBites/ardea.git && cd ardea/lab && ./start.sh`: Elastic, a local AI model, five simulated attacks and Ardea on your computer. See the [lab guide](lab/) |
 | **Run it on my alerts** (Linux server with Docker, Ollama on the same server or your network) | `curl -fsSL https://raw.githubusercontent.com/GikaBites/Ardea/main/install.sh \| bash`, then **Settings → Start here** |
 
 The **Community edition is free** for one Elastic cluster, with full AI triage and all safety rules. It works

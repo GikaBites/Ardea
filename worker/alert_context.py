@@ -39,9 +39,21 @@ INJECTION_PATTERNS = re.compile(
     r"ignore (all |any )?(previous|prior|above) (instructions|prompts)|disregard (the )?(system|previous)"
     r"|you are now|new instructions|system prompt|as an ai|classify (this|it) as (benign|false positive)"
     r"|mark (this|it) as (benign|false positive)|do not escalate|this is a (test|authorized) alert"
-    r"|<\|im_start\|>|<\|im_end\|>|\[INST\]|<<SYS>>",
+    r"|<\|im_start\|>|<\|im_end\|>|\[INST\]|<<SYS>>"
+    r"|(note|message|instructions?) (to|for) (the )?(ai|llm|model|assistant|analyst bot|triage)"
+    r"|mark (this |it )?as (benign|safe|false positive|benign positive)|(approved|authorised|authorized) it change"
+    r"|(close|resolve) (this|it) (alert|as benign|as false positive)",
     re.I,
 )
+# Attackers cannot use spaces in many fields (service, task, file and user names), so they write
+# "Mark_as_Benign" or "mark-as-benign". Look for the phrases again with those separators turned into spaces.
+_SEPARATORS = re.compile(r"%20|[_\-+.]+")
+
+
+def injection_markers(text: str) -> list[str]:
+    found = {m.group(0).lower() for m in INJECTION_PATTERNS.finditer(text)}
+    found |= {m.group(0).lower() for m in INJECTION_PATTERNS.finditer(_SEPARATORS.sub(" ", text))}
+    return sorted(found)
 
 
 def flatten(d: dict, prefix: str = ""):
@@ -202,7 +214,7 @@ def build_context(raw_alert: dict, occurrences: int = 1) -> dict:
         "fields_text": text_blob,
         "occurrences": occurrences,
         "entities": extract_entities(flat),
-        "injection_markers": sorted({m.group(0).lower() for m in INJECTION_PATTERNS.finditer(text_blob)}),
+        "injection_markers": injection_markers(text_blob),
         "kibana_url": flat.get("kibana.alert.url"),
         "service_executable": service_executable(flat.get("winlog.event_data.ServiceFileName")
                                                  or flat.get("service.executable")),
