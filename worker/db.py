@@ -38,6 +38,7 @@ ALTER TABLE alerts ADD COLUMN IF NOT EXISTS process_executable TEXT;
 ALTER TABLE alerts ADD COLUMN IF NOT EXISTS parent_executable TEXT;
 ALTER TABLE alerts ADD COLUMN IF NOT EXISTS priority INT NOT NULL DEFAULT 50;
 ALTER TABLE alerts ADD COLUMN IF NOT EXISTS rule_uuid TEXT;
+ALTER TABLE alerts ADD COLUMN IF NOT EXISTS detail_key TEXT;
 CREATE INDEX IF NOT EXISTS alerts_siem_idx ON alerts (siem, elastic_id);
 CREATE TABLE IF NOT EXISTS siems (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, kibana_url TEXT, position INT NOT NULL DEFAULT 0,
@@ -77,9 +78,31 @@ def claim_next_alert(conn):
                         timestamp ASC
                LIMIT 1
                FOR UPDATE SKIP LOCKED)
-           RETURNING alert_id, attempts, count, rule_id, rule_name, host_name, user_name, alert_hash,
-                     incident_key, siem, elastic_id, process_executable, parent_executable""",
-        (WORKER_ID,)).fetchone()
+           RETURNING """ + _CLAIMED, (WORKER_ID,)).fetchone()
+
+
+_CLAIMED = """alert_id, attempts, count, rule_id, rule_name, host_name, user_name, alert_hash,
+              incident_key, siem, elastic_id, process_executable, parent_executable, detail_key"""
+
+
+def claim_alert(conn, alert_id):
+    """Lease one named alert if it is still waiting (for giving a burst's verdict to the rest of the burst)."""
+    return conn.execute(
+        """UPDATE alerts SET status = 'processing', locked_by = %s, locked_at = NOW(), attempts = attempts + 1
+           WHERE alert_id = (SELECT alert_id FROM alerts WHERE alert_id = %s AND status IN ('new', 'retry')
+                             FOR UPDATE SKIP LOCKED)
+           RETURNING """ + _CLAIMED, (WORKER_ID, alert_id)).fetchone()
+
+
+def set_detail_key(conn, alert_id, key: str):
+    conn.execute("UPDATE alerts SET detail_key = %s WHERE alert_id = %s", (key, alert_id))
+
+
+def unclaim_alert(conn, alert_id):
+    """Put a leased alert back in the queue exactly as it was, without using up an attempt."""
+    conn.execute("""UPDATE alerts SET status = CASE WHEN attempts > 1 THEN 'retry' ELSE 'new' END,
+                           attempts = GREATEST(attempts - 1, 0), locked_by = NULL
+                    WHERE alert_id = %s AND status = 'processing'""", (alert_id,))
 
 
 def release_alert(conn, alert_id, reason, delay_seconds):

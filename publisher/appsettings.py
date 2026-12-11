@@ -117,12 +117,15 @@ FIELDS = [
     Field("IGNORED_RULES_MATCH", "triage", "Never look at rules whose name contains", "lines",
           "One piece of text per line, for example a vendor name.", services=("fetcher",)),
     Field("FLOOD_GUARD", "triage", "Handle bursts quickly", "bool",
-          "When one rule fires on many computers with the same program, Ardea investigates the first few. If they "
-          "all get the same verdict, the rest reuse it instead of waiting hours in the queue. Real attacks (True "
+          "When one rule fires on many computers with the same program (or, for alerts without a program, the same "
+          "account), Ardea investigates the first few. If they all get the same verdict, the rest reuse it at once "
+          "instead of waiting hours in the queue. Real attacks (True "
           "Positives) and high-impact alerts are always investigated one by one.", "true"),
     Field("FLOOD_SAMPLE", "triage", "Burst: investigate this many first", "int", "", "3", min=2, max=20,
           advanced=True, show_if="FLOOD_GUARD=true"),
-    Field("FLOOD_WINDOW_HOURS", "triage", "Burst: look back this many hours", "int", "", "6", min=1, max=72,
+    Field("FLOOD_WINDOW_HOURS", "triage", "Burst: look back this many hours", "int",
+          "How long the verdicts of the first alerts of a burst can be reused. On a slow server without a graphics "
+          "card, keep this longer than the queue's waiting time.", "24", min=1, max=168,
           advanced=True, show_if="FLOOD_GUARD=true"),
     Field("FLOOD_RECHECK_EVERY", "triage", "Burst: fully investigate again every", "int",
           "After this many reused verdicts, one alert is investigated in full again.", "25", min=5, max=500,

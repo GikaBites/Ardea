@@ -975,10 +975,16 @@ movement, impact or exfiltration. The highest goes first. An alert gains a point
 **Bursts.** When one rule fires on many computers with the same program and parent program (an RMM agent, a
 software rollout, a scanner), Ardea investigates the first three. If all three got the same verdict, the rest of
 the burst reuses it within seconds, with the investigated alerts named in the summary, instead of waiting hours
-for the model. A True Positive is never reused, and neither are alerts with a high-impact tactic or text that
-tries to instruct the model. Nothing is reused once an analyst disagreed with a verdict of the burst, and every
-25th reused alert is investigated in full again. *Settings → How alerts are handled → Handle bursts quickly*
-switches it off; the numbers are under Advanced.
+for the model. As soon as a verdict can be reused, the alerts of that burst already waiting in the queue get it
+straight away, so the queue empties at once. Alerts without a program (PowerShell script logs, some Windows
+events) count as one burst when they have the same rule, the same account and are about the same script, file,
+registry key or group; every computer account (`NAME$`) counts as one account. A True Positive is never reused,
+and neither are alerts with text that tries to instruct the model. For alerts with a high-impact tactic
+(credential access, lateral movement, impact, exfiltration) only "Needs Human Review" is reused: they still go
+to a person, they just don't wait for the model to say so again. Nothing is reused once an analyst disagreed
+with a verdict of the burst, and every 25th reused alert is investigated in full again. Verdicts are reused
+for 24 hours; on a slow server, make that longer than your queue's waiting time.
+*Settings → How alerts are handled → Handle bursts quickly* switches it off; the numbers are under Advanced.
 
 ### A second worker for questions and tests
 

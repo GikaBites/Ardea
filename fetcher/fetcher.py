@@ -95,7 +95,8 @@ def _first(value):
 _VOLATILE = re.compile(
     r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b"   # GUIDs
     r"|\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}\S*"                         # timestamps
-    r"|\b\d{5,}\b",                                                         # pids / long numbers
+    r"|\b\d{5,}\b"                                                          # pids / long numbers
+    r"|\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{8,}\b",                   # hex ids, hashes, temp names
     re.I,
 )
 
