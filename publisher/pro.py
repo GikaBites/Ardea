@@ -59,6 +59,7 @@ def insights_page(section):
         return _locked(section, feature)
     scope, first, visible, requested = _scope()
     period = insights.period_from_args(request.args)
+    f = list_filters(request.args)
     data = {}
     if scope != []:
         if section == "report":
@@ -66,11 +67,19 @@ def insights_page(section):
         elif section == "trends":
             data = {"weeks": insights.trends(scope, first)}
         elif section == "suppressions":
-            data = {"suggestions": suppressions.suggestions(scope, first), "list": suppressions.listing(scope),
+            data = {"suggestions": suppressions.suggestions(scope, first, host=f["host"], q=f["q"]),
+                    "list": [r for r in suppressions.listing(scope) if suppressions.matches(r, f["host"], f["q"])],
                     "days": suppressions.DEFAULT_DAYS, "max_days": suppressions.MAX_DAYS,
                     "error": request.args.get("error", "")[:200], "done": request.args.get("done", "")}
         else:
-            data = {"patterns": insights.tuning(scope, first)}
+            product = _main()._brand_name() or "Ardea"
+            patterns = insights.tuning(scope, first, host=f["host"], q=f["q"])
+            kibana = {s["id"]: s.get("kibana_url") for s in visible}
+            for r in patterns:
+                r["devtools"] = insights.devtools_request(r, product)
+                base = kibana.get(r["siem"])
+                r["rule_link"] = f"{base}/app/security/rules/id/{r['rule_uuid']}" if base and insights.safe_id(r.get("rule_uuid")) else ""
+            data = {"patterns": patterns}
     if section == "trends":
         weeks = data.get("weeks", [])
         data["max"] = max([w["alerts"] for w in weeks] or [1])
@@ -78,7 +87,7 @@ def insights_page(section):
     return render_template("insights.html", section=section, locked=False, data=data, period=period,
                            siems=visible, siem=requested or "", siem_name=siem_name,
                            siem_names={s["id"]: s["name"] for s in visible},
-                           generated=datetime.now(timezone.utc), empty_scope=scope == [],
+                           generated=datetime.now(timezone.utc), empty_scope=scope == [], f=f,
                            can_csv=editions.has("csv_export"))
 
 
@@ -105,6 +114,63 @@ def suppression_revoke(sid):
     return redirect("/insights/suppressions?done=revoked", code=303)
 
 
+# --------------------------------------------------------------------------- list filters
+SEVERITIES = ("Critical", "High", "Medium", "Low", "Informational")
+
+
+def _clean(value, limit=200) -> str:
+    return " ".join(str(value or "").split())[:limit]
+
+
+def list_filters(args) -> dict:
+    """The search, host and severity boxes on the Incidents and Queue pages ("contains", any case)."""
+    severity = args.get("severity", "")
+    return {"q": _clean(args.get("q")), "host": _clean(args.get("host")),
+            "severity": severity if severity in SEVERITIES else ""}
+
+
+def keep_args(**values) -> str:
+    """Query string of the non-empty values, so tabs and links keep the filters that are set."""
+    from urllib.parse import urlencode
+    return urlencode({k: v for k, v in values.items() if v})
+
+
+def alert_matches(alert, f) -> bool:
+    if f.get("severity") and alert.get("severity") != f["severity"]:
+        return False
+    if f.get("host") and f["host"].casefold() not in str(alert.get("hostname") or "").casefold():
+        return False
+    if f.get("q"):
+        text_ = " ".join(str(alert.get(k) or "") for k in ("rule_name", "hostname", "user", "alert_id", "siem_name"))
+        if f["q"].casefold() not in text_.casefold():
+            return False
+    return True
+
+
+def incident_matches(inc, f) -> bool:
+    if f.get("severity") and inc["severity"] != f["severity"]:
+        return False
+    alerts = inc.get("alerts") or []
+    if f.get("host"):
+        wanted = f["host"].casefold()
+        if not any(wanted in str(h).casefold() for h in [*inc.get("hosts", []), *(a.get("hostname") for a in alerts)]):
+            return False
+    if f.get("q"):
+        text_ = " ".join([inc.get("title", ""), inc.get("where", ""), inc.get("siem_name") or "", inc.get("id", ""),
+                          *inc.get("hosts", []), *inc.get("users", []), *(r for r, _ in inc.get("rules", []))])
+        if f["q"].casefold() not in text_.casefold():
+            return False
+    return True
+
+
+def host_options(alerts, limit=500) -> list[str]:
+    from collections import Counter
+    counts = Counter(str(a.get("hostname") or "") for a in alerts)
+    counts.pop("", None)
+    counts.pop("unknown host", None)
+    return [h for h, _ in counts.most_common(limit)]
+
+
 # --------------------------------------------------------------------------- incidents
 @bp.get("/incidents")
 def incidents_page():
@@ -119,7 +185,10 @@ def incidents_page():
     status = request.args.get("status")
     status = status if status in ("all", "resolved") else "attention"
     siem = (request.args.get("siem") or "")[:32]
+    f = list_filters(request.args)
     period = closures.annotate(incidents.select(mine, range_key=range_key, status="all", siem=siem))
+    hosts = host_options([a for i in period for a in i["alerts"]])     # hosts of the incidents in this period
+    period = [i for i in period if incident_matches(i, f)]
     shown = [i for i in period if status == "all" or i["status"] == status]
     visible = [s for s in main.load_siems() if auth.can_see_siem(g.user, s["id"])]
     return render_template("incidents.html", locked=False, incidents=shown, range_key=range_key,
@@ -127,7 +196,9 @@ def incidents_page():
                            bulk=g.user["role"] in auth.FEEDBACK_ROLES, queue_actions=work.enabled(),
                            users=work.assignable_users() if work.enabled() else [], outcomes=closures.OUTCOMES,
                            error=request.args.get("error", "")[:200], done=request.args.get("done", ""),
-                           closed=request.args.get("closed", ""),
+                           closed=request.args.get("closed", ""), f=f,
+                           keep=keep_args(range=range_key, siem=siem, **f), severities=SEVERITIES,
+                           hosts=hosts,
                            open_count=sum(1 for i in period if i["status"] == "attention"),
                            resolved_count=sum(1 for i in period if i["status"] == "resolved"))
 
@@ -364,11 +435,16 @@ def queue_page():
     range_key = request.args.get("range", "30d")
     range_key = range_key if range_key in work.RANGES else "30d"
     show_handled = request.args.get("handled") == "1"
+    f = list_filters(request.args)
+    hosts = host_options(mine)
+    mine = [a for a in mine if alert_matches(a, f)]
     items = work.queue(mine, who=who, me=g.user["username"], range_key=range_key, show_handled=show_handled)
     _, inc_of = main.load_incidents() if editions.has("incidents") else ({}, {})
     counts = {k: len(work.queue(mine, who=k, me=g.user["username"], range_key=range_key)) for k in ("mine", "unassigned", "all")}
     return render_template("queue.html", locked=False, items=items, who=who, range_key=range_key,
-                           show_handled=show_handled, counts=counts, inc_of=inc_of,
+                           show_handled=show_handled, counts=counts, inc_of=inc_of, f=f, hosts=hosts,
+                           severities=SEVERITIES,
+                           keep=keep_args(range=range_key, handled="1" if show_handled else "", **f),
                            can_work=g.user["role"] in auth.FEEDBACK_ROLES, users=work.assignable_users(),
                            labels=work.STATUS_LABELS, due_text=work.due_text,
                            error=request.args.get("error", "")[:200], done=request.args.get("done", ""))

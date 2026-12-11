@@ -8,15 +8,16 @@
 			<h1 class="ins-title">Incidents</h1>
 			{% if not locked %}
 			<nav class="ins-tabs" aria-label="Which incidents">
-				<a href="?status=attention&range={{ range_key }}{% if siem %}&siem={{ siem }}{% endif %}" class="{{ 'is-active' if status == 'attention' }}">Need a person ({{ open_count }})</a>
-<a href="?status=resolved&range={{ range_key }}{% if siem %}&siem={{ siem }}{% endif %}" class="{{ 'is-active' if status == 'resolved' }}">Closed by a person ({{ resolved_count }})</a>
-				<a href="?status=all&range={{ range_key }}{% if siem %}&siem={{ siem }}{% endif %}" class="{{ 'is-active' if status == 'all' }}">All</a>
+				<a href="?status=attention&{{ keep }}" class="{{ 'is-active' if status == 'attention' }}">Need a person ({{ open_count }})</a>
+<a href="?status=resolved&{{ keep }}" class="{{ 'is-active' if status == 'resolved' }}">Closed by a person ({{ resolved_count }})</a>
+				<a href="?status=all&{{ keep }}" class="{{ 'is-active' if status == 'all' }}">All</a>
 			</nav>
 			{% endif %}
 		</div>
 		{% if not locked %}
 		<form class="ins-controls" method="get" action="/incidents">
 			<input type="hidden" name="status" value="{{ status }}" />
+			{% for k in ("q", "host", "severity") if f[k] %}<input type="hidden" name="{{ k }}" value="{{ f[k] }}" />{% endfor %}
 			<label class="visually-hidden" for="inc-range">Period</label>
 			<select class="form-select form-select-sm" id="inc-range" name="range" data-autosubmit>
 				{% for key, label in (("24h", "Last 24 hours"), ("7d", "Last 7 days"), ("30d", "Last 30 days"), ("90d", "Last 90 days")) %}
@@ -55,10 +56,13 @@
 	{% else %}
 	{% if error %}<div class="alert alert-danger py-2" role="alert">{{ error }}</div>{% endif %}
 {% if done %}<div class="alert alert-success py-2">Updated {{ done }} alert{{ 's' if done != '1' }}.</div>{% endif %}
+	{% set filter_keep = {"status": status, "range": range_key, "siem": siem} %}
+	{% set filter_clear = "status=" ~ status ~ "&range=" ~ range_key ~ ("&siem=" ~ siem if siem else "") %}
+	{% include "_list_filters.html" %}
 	{% if closed %}<div class="alert alert-success py-2">Closed {{ closed }} incident{{ 's' if closed != '1' }}. Find {{ 'them' if closed != '1' else 'it' }} under "Closed by a person".</div>{% endif %}
 	{% if not incidents %}
 	<section class="ins-block">
-<p class="mb-0 ins-muted">{% if status == "attention" %}No incident in this period has an alert that needs a person.{% elif status == "resolved" %}No incident in this period was closed by a person.{% else %}No incidents with two or more related alerts in this period.{% endif %} Single alerts are on the <a href="/">Alerts</a> page.</p>
+<p class="mb-0 ins-muted">{% if f.q or f.host or f.severity %}No incident matches these filters. <a href="?{{ filter_clear }}">Clear filters</a>{% elif status == "attention" %}No incident in this period has an alert that needs a person.{% elif status == "resolved" %}No incident in this period was closed by a person.{% else %}No incidents with two or more related alerts in this period.{% endif %}{% if not (f.q or f.host or f.severity) %} Single alerts are on the <a href="/">Alerts</a> page.{% endif %}</p>
 	</section>
 	{% else %}
 	{% if bulk %}<form method="post" action="/incidents/work" id="inc-bulk">

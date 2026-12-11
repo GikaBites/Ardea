@@ -743,8 +743,12 @@ figures.
 
 *Insights → Rule tuning*, for analysts and admins. It lists alert patterns from the last 30 days (same rule,
 program, parent program and account) that Ardea closed every time, at least 5 times, and no analyst disputed.
-For each one it writes the matching Elastic **rule exception**, as a query and as JSON for the exceptions API.
-Add it in Kibana → Security → Rules → the rule → Rule exceptions. Patterns of credential access, lateral
+For each one it writes the matching Elastic **rule exception** as a request ready to paste into Kibana
+**Dev Tools** (Management → Dev Tools): click *Copy for Dev Tools*, paste it into the Console and press ▶. The
+page explains the steps at the top. When the rule's Kibana id is known (alerts collected from this version on),
+it is one request; for older alerts a first request looks the id up. Use a Kibana login that may edit rules.
+You can also add the exception by hand in Kibana → Security → Rules → the rule → Rule exceptions, or filter the
+list by host or program to make an exception for one host only. Patterns of credential access, lateral
 movement, impact and exfiltration rules, and any pattern that ever had a true positive or a review verdict,
 are never suggested. Check each suggestion before adding it: an exception stops the rule from alerting on
 that pattern.

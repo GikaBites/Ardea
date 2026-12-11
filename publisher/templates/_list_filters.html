@@ -1,0 +1,13 @@
+{# Search, host and severity boxes for the Incidents and Queue pages. Needs: f, hosts, severities, filter_keep (hidden fields). #}
+<form class="ins-filters" method="get" role="search" aria-label="Filter this list">
+	{% for name, value in filter_keep.items() if value %}<input type="hidden" name="{{ name }}" value="{{ value }}" />{% endfor %}
+	<label>Search <input type="search" class="form-control form-control-sm" name="q" value="{{ f.q }}" placeholder="rule, host, account…" autocomplete="off" spellcheck="false" /></label>
+	<label>Host <input type="search" class="form-control form-control-sm" name="host" value="{{ f.host }}" list="host-opts" placeholder="e.g. web-01" autocomplete="off" spellcheck="false" /></label>
+	<datalist id="host-opts">{% for h in hosts %}<option value="{{ h }}"></option>{% endfor %}</datalist>
+	<label>Severity <select class="form-select form-select-sm" name="severity" data-autosubmit>
+		<option value="">Any</option>
+		{% for s in severities %}<option value="{{ s }}" {{ 'selected' if f.severity == s }}>{{ s }}</option>{% endfor %}
+	</select></label>
+	<button class="btn btn-primary btn-sm">Filter</button>
+	{% if f.q or f.host or f.severity %}<a class="ar-clear" href="?{{ filter_clear }}">Clear filters</a>{% endif %}
+</form>

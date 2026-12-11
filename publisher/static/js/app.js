@@ -19,6 +19,8 @@
 	const sentinel = document.getElementById("load-more-sentinel");
 	const totalCount = document.getElementById("total-count");
 	const liveIndicator = document.getElementById("live-indicator");
+	const TEXT_FILTERS = ["host", "rule", "user"];
+	const textInputs = Object.fromEntries(TEXT_FILTERS.map((k) => [k, document.getElementById(`f-${k}`)]));
 
 	const VERDICT_KEY = {
 		"True Positive": "tp",
@@ -39,6 +41,9 @@
 		logic_mode: f.logic_mode || "and",
 		range: f.range || "",
 		sort: f.sort || "newest",
+		host: f.host || "",
+		rule: f.rule || "",
+		user: f.user || "",
 		includes: { verdict: new Set(f.includes?.verdict || []), severity: new Set(f.includes?.severity || []) },
 		excludes: { verdict: new Set(f.excludes?.verdict || []), severity: new Set(f.excludes?.severity || []) },
 	};
@@ -61,6 +66,15 @@
 		const node = document.createElement(tag);
 		if (cls) node.className = cls;
 		if (text !== undefined && text !== null) node.textContent = String(text);
+		return node;
+	}
+
+	// host or account name in an alert row: click it to show only alerts with that host or account
+	function quickFilter(key, value, cls) {
+		const node = el("span", `${cls} ar-quick`, value);
+		node.dataset.quickKey = key;
+		node.dataset.quickValue = value;
+		node.title = key === "host" ? `Show only alerts from host ${value}` : `Show only alerts for account ${value}`;
 		return node;
 	}
 
@@ -91,6 +105,7 @@
 		if (filters.logic_mode !== "and") params.set("logic_mode", filters.logic_mode);
 		if (filters.range) params.set("range", filters.range);
 		if (filters.sort !== "newest") params.set("sort", filters.sort);
+		for (const key of TEXT_FILTERS) if (filters[key]) params.set(key, filters[key]);
 		for (const key of ["verdict", "severity"]) {
 			for (const v of filters.includes[key]) params.append(key, v);
 			for (const v of filters.excludes[key]) params.append(`exclude_${key}`, v);
@@ -300,7 +315,8 @@
 		const main = el("div", "ar-alert__main");
 		const title = el("div", "ar-alert__title");
 		title.appendChild(el("span", "ar-rule", alert.rule_name));
-		title.appendChild(el("span", "ar-host", alert.hostname));
+		title.appendChild(quickFilter("host", alert.hostname, "ar-host"));
+		if (alert.user) title.appendChild(quickFilter("user", alert.user, "ar-user"));
 		if (state.multiSiem && alert.siem_name) {
 			const siem = el("span", "ar-siem", alert.siem_name);
 			siem.title = `SIEM: ${alert.siem_name}`;
@@ -387,6 +403,9 @@
 			btn.classList.toggle("is-active", btn.dataset.logicValue === filters.logic_mode);
 		}
 		if (siemSelect) siemSelect.value = filters.siem;
+		for (const key of TEXT_FILTERS) {
+			if (textInputs[key] && textInputs[key].value !== filters[key]) textInputs[key].value = filters[key];
+		}
 		const onlyVerdict = filters.includes.verdict.size === 1 && filters.excludes.verdict.size === 0
 			? [...filters.includes.verdict][0] : null;
 		for (const tile of document.querySelectorAll("[data-tile]")) {
@@ -751,6 +770,22 @@
 		filters.q = searchInput.value.trim();
 		scheduleRefresh();
 	});
+	for (const key of TEXT_FILTERS) {
+		const input = textInputs[key];
+		input?.addEventListener("input", () => {
+			filters[key] = input.value.trim();
+			scheduleRefresh();
+		});
+	}
+	list.addEventListener("click", (event) => {
+		const node = event.target.closest("[data-quick-key]");
+		if (!node) return;
+		event.preventDefault();          // don't open or close the alert
+		const key = node.dataset.quickKey;
+		filters[key] = filters[key] === node.dataset.quickValue ? "" : node.dataset.quickValue;
+		applyChange();
+		window.scrollTo({ top: 0, behavior: "smooth" });
+	});
 	for (const input of [minConfidenceInput, maxConfidenceInput]) {
 		input?.addEventListener("input", () => {
 			filters.min_confidence = minConfidenceInput.value.trim();
@@ -768,6 +803,11 @@
 		if (event.key === "/" && !typing) {
 			event.preventDefault();
 			searchInput?.focus();
+		} else if (event.key === "Escape" && TEXT_FILTERS.some((k) => textInputs[k] === event.target)) {
+			const key = TEXT_FILTERS.find((k) => textInputs[k] === event.target);
+			event.target.value = "";
+			filters[key] = "";
+			scheduleRefresh(0);
 		} else if (event.key === "Escape" && event.target === searchInput) {
 			searchInput.value = "";
 			filters.q = "";

@@ -616,3 +616,99 @@ def test_close_and_reopen_an_incident(monkeypatch):
     assert "closed=1" in r.headers["Location"]
     assert inc not in get(c, "/incidents?siem=tpro&range=30d", analyst).get_data(as_text=True)
     form_post(c, f"/incidents/{inc}/reopen", analyst, {})
+
+
+# --------------------------------------------------------------------------- filters and Dev Tools exceptions
+def _seed_filter_siem():
+    with auth.engine.begin() as c:
+        c.execute(text("INSERT INTO siems (id, name, position) VALUES ('tflt', 'Filter Test', 11) ON CONFLICT DO NOTHING"))
+        if c.execute(text("SELECT 1 FROM alerts WHERE siem = 'tflt'")).first():
+            return
+    for n, host, rule, acct in ((1, "web-01", "Odd Login", "alice"), (2, "web-02", "Odd Login", "bob"),
+                                (3, "db-01", "Shadow Copy Deleted", "alice")):
+        add_alert(100 + n, "True Positive", rule=rule, host=host, user=acct, siem="tflt", exe=rf"C:\f{n}.exe")
+    app_module._cache["at"] = 0
+
+
+def test_alert_list_filters_by_host_rule_and_account(monkeypatch):
+    set_license("pro")
+    _seed_filter_siem()
+    name = user("pro.admin", "admin")
+    c = sso_client(name, monkeypatch)
+    ids = lambda q: sorted(a["alert_id"] for a in get(c, f"/api/alerts?siem=tflt&{q}", name).get_json()["alerts"])  # noqa: E731
+    assert ids("host=WEB") == ["tflt:p101", "tflt:p102"]          # contains, any case
+    assert ids("host=web-01") == ["tflt:p101"]
+    assert ids("rule=shadow") == ["tflt:p103"]
+    assert ids("user=alice") == ["tflt:p101", "tflt:p103"]
+    assert ids("user=alice&host=db") == ["tflt:p103"]
+    data = get(c, "/api/alerts?siem=tflt&host=web-01", name).get_json()
+    assert data["alerts"][0]["user"] == "alice" and data["stats"]["total"] == 1
+    html = get(c, "/?host=web-01", name).get_data(as_text=True)
+    assert 'id="f-host"' in html and 'value="web-01"' in html and '<option value="db-01">' in html
+    rows = get(c, "/api/alerts.csv?siem=tflt&host=db-01", name).get_data(as_text=True).splitlines()
+    assert len(rows) == 2 and "db-01" in rows[1]
+
+
+def test_incident_and_queue_filters(monkeypatch):
+    set_license("pro")
+    _seed_filter_siem()
+    name = user("pro.admin", "admin")
+    c = sso_client(name, monkeypatch)
+    html = get(c, "/incidents?status=all&range=30d&host=ws-it", name).get_data(as_text=True)
+    assert "on ws-it-03" in html and 'name="host" value="ws-it"' in html
+    assert "status=attention&range=30d&amp;host=ws-it" in html            # tabs keep the filters
+    html = get(c, "/incidents?status=all&range=30d&host=no-such-host", name).get_data(as_text=True)
+    assert "No incident matches these filters" in html and "on ws-it-03" not in html
+    html = get(c, "/incidents?status=all&range=30d&host=ws-it&severity=Informational", name).get_data(as_text=True)
+    assert "No incident matches these filters" in html
+    html = get(c, "/queue?who=all&host=web-0", name).get_data(as_text=True)
+    assert 'value="tflt:p101"' in html and 'value="tflt:p102"' in html and 'value="tflt:p103"' not in html
+    html = get(c, "/queue?who=all&q=shadow", name).get_data(as_text=True)
+    assert 'value="tflt:p103"' in html and 'value="tflt:p101"' not in html
+    assert "who=mine&range=30d&amp;q=shadow" in html
+
+
+def test_devtools_request_for_an_exception():
+    import insights
+    r = {"rule_name": "Whoami", "rule_id": "r-1", "rule_uuid": None, "raw": 7, "hosts": 1, "a_host": "ws-1",
+         "process_executable": r"C:\Windows\System32\whoami.exe", "parent_executable": None, "user_name": "bob"}
+    r["entries"] = insights.exception_entries(r)
+    text_ = insights.devtools_request(r, "Ardea")
+    assert "GET kbn:/api/detection_engine/rules?rule_id=r-1" in text_
+    assert "POST kbn:/api/detection_engine/rules/RULE_ID/exceptions" in text_
+    body = json.loads(text_.split("/exceptions\n", 1)[1])
+    item = body["items"][0]
+    assert item["type"] == "simple" and item["name"] == "whoami.exe on ws-1 (suggested by Ardea)"
+    assert {"field": "host.name", "operator": "included", "type": "match", "value": "ws-1"} in item["entries"]
+    one = insights.devtools_request({**r, "rule_uuid": "8f1c-22ab"}, "Ardea")
+    assert "POST kbn:/api/detection_engine/rules/8f1c-22ab/exceptions" in one and "RULE_ID" not in one
+    bad = insights.devtools_request({**r, "rule_uuid": "x/../y?z", "rule_id": "a b"}, "Ardea")
+    assert "x/../y" not in bad and "rule_id=a b" not in bad and "RULE_ID" in bad
+
+
+def test_tuning_page_has_devtools_how_to_and_filters(monkeypatch):
+    set_license("pro")
+    name = user("pro.analyst", "analyst")
+    c = sso_client(name, monkeypatch)
+    with auth.engine.begin() as conn:
+        conn.execute(text("UPDATE alerts SET rule_uuid = 'uuid-whoami-1' WHERE alert_id LIKE 'tpro:p%' "
+                          "AND rule_name = 'Whoami Process Activity'"))
+        conn.execute(text("UPDATE siems SET kibana_url = 'https://kibana.example:5601/' WHERE id = 'tpro'"))
+    app_module._cache["at"] = 0
+    html = get(c, "/insights/tuning?siem=tpro", name).get_data(as_text=True)
+    assert "How to add an exception" in html and "Management → Dev Tools" in html
+    assert "Copy for Dev Tools" in html and "POST kbn:/api/detection_engine/rules/uuid-whoami-1/exceptions" in html
+    assert 'href="https://kibana.example:5601/app/security/rules/id/uuid-whoami-1"' in html
+    assert "Whoami Process Activity" in get(c, "/insights/tuning?siem=tpro&host=WS-IT", name).get_data(as_text=True)
+    html = get(c, "/insights/tuning?siem=tpro&host=nowhere", name).get_data(as_text=True)
+    assert "No suggestion matches these filters" in html and "Whoami Process Activity" not in html
+    assert "Whoami" in get(c, "/insights/tuning?siem=tpro&q=whoami.exe", name).get_data(as_text=True)
+    assert "No suggestion matches" in get(c, "/insights/tuning?siem=tpro&q=100%25_", name).get_data(as_text=True)
+
+
+def test_suppression_list_filter():
+    import suppressions
+    row = {"rule_name": "Backup", "process_executable": "/usr/bin/rsync", "host_name": None, "reason": "nightly"}
+    assert suppressions.matches(row, host="web-01")                          # no host: covers every host
+    assert not suppressions.matches({**row, "host_name": "db-01"}, host="web")
+    assert suppressions.matches(row, q="RSYNC") and not suppressions.matches(row, q="mimikatz")

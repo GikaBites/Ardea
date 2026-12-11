@@ -22,10 +22,11 @@ class SuppressionError(Exception):
     pass
 
 
-def suggestions(siems, first_siem, days: int = 30, now=None) -> list[dict]:
+def suggestions(siems, first_siem, days: int = 30, now=None, host: str = "", q: str = "") -> list[dict]:
     now = now or datetime.now(timezone.utc)
     p = insights._params({"start": now - timedelta(days=days), "end": now}, siems, first_siem)
-    p.update(min_confirmed=MIN_CONFIRMED, never=list(insights.NEVER_TUNE_TACTICS))
+    cond, extra = insights.pattern_filter(host, q)
+    p.update(min_confirmed=MIN_CONFIRMED, never=list(insights.NEVER_TUNE_TACTICS), **extra)
     with get_connection() as conn:
         rows = conn.execute(f"""
             WITH s AS ({insights._SCOPED}), f AS ({insights._LATEST_FEEDBACK}),
@@ -36,7 +37,7 @@ def suggestions(siems, first_siem, days: int = 30, now=None) -> list[dict]:
                          COALESCE((f.agrees AND s.verdict = 'True Positive')
                                   OR (NOT f.agrees AND f.correct_verdict = 'True Positive'), FALSE) AS malicious,
                          CASE WHEN f.agrees THEN s.verdict ELSE f.correct_verdict END AS said
-                  FROM s LEFT JOIN f USING (alert_id))
+                  FROM s LEFT JOIN f USING (alert_id) WHERE {cond})
             SELECT siem, rule_name, process_executable, parent_executable, user_name,
                    count(*) AS alerts, count(*) FILTER (WHERE benign) AS confirmed,
                    count(*) FILTER (WHERE verdict = 'Needs Human Review') AS reviews,
@@ -64,6 +65,18 @@ def _covers(s, r) -> bool:
     return (s["siem"] in (None, r["siem"]) and s["rule_name"] == r["rule_name"]
             and _same(s["process_executable"], r["process_executable"])
             and _same(s["parent_executable"], r["parent_executable"]) and _same(s["user_name"], r["user_name"]))
+
+
+def matches(row, host: str = "", q: str = "") -> bool:
+    """The host and search boxes on the Suppressions list. A suppression without a host covers every host."""
+    if host and row.get("host_name") and host.casefold() not in row["host_name"].casefold():
+        return False
+    if q:
+        text_ = " ".join(str(row.get(k) or "") for k in ("rule_name", "process_executable", "parent_executable",
+                                                         "user_name", "host_name", "reason", "created_by"))
+        if q.casefold() not in text_.casefold():
+            return False
+    return True
 
 
 def listing(siems) -> list[dict]:

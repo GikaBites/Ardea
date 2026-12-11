@@ -7,6 +7,7 @@ import secrets
 import threading
 from datetime import datetime, timedelta, timezone
 import time
+from collections import Counter
 from functools import wraps
 from urllib.parse import urlparse
 
@@ -611,7 +612,16 @@ def _load_siems():
         log.exception("could not read the SIEM list")
         return []
     return [{"id": r["id"], "name": r["name"], "active": r["active"],
-             "kibana_host": urlparse(r["kibana_url"] or "").hostname} for r in rows]
+             "kibana_host": urlparse(r["kibana_url"] or "").hostname,
+             "kibana_url": _kibana_base(r["kibana_url"])} for r in rows]
+
+
+def _kibana_base(url):
+    """The Kibana address for links (rule pages), only when it is a plain http(s) URL."""
+    parsed = urlparse(url or "")
+    if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password:
+        return ""
+    return f"{parsed.scheme}://{parsed.netloc}{parsed.path.rstrip('/')}"
 
 
 VERDICT_ORDER = ("True Positive", "Needs Human Review", "Benign Positive", "False Positive")
@@ -691,6 +701,9 @@ def _load_alerts_uncached(siems=()):
 
 
 RANGES = {"24h": 24, "7d": 24 * 7, "30d": 24 * 30}
+# filter name -> alert field: host, rule and account boxes on the Alerts page
+TEXT_FILTERS = {"host": "hostname", "rule": "rule_name", "user": "user"}
+TEXT_FILTER_MAX = 200
 SORTS = ("newest", "severity", "confidence")
 
 
@@ -705,10 +718,20 @@ def get_filters(args):
         "max_confidence": args.get("max_confidence", ""),
         "logic_mode": args.get("logic_mode", "and"),
         "range": args.get("range", "") if args.get("range", "") in RANGES else "",
+        # "contains" text filters on one field each, case does not matter
+        **{key: " ".join(str(args.get(key, "")).split())[:TEXT_FILTER_MAX] for key in TEXT_FILTERS},
         "sort": args.get("sort", "newest") if args.get("sort", "newest") in SORTS else "newest",
         "includes": includes,
         "excludes": excludes,
     }
+
+
+def _filter_by_text(alerts, filters):
+    for key, field in TEXT_FILTERS.items():
+        wanted = (filters.get(key) or "").casefold()
+        if wanted:
+            alerts = [alert for alert in alerts if wanted in str(alert.get(field) or "").casefold()]
+    return alerts
 
 
 def _filter_by_search(alerts, query):
@@ -759,6 +782,7 @@ def apply_filters(alerts, filters, skip=()):
     if filters.get("range"):
         since = datetime.now(timezone.utc) - timedelta(hours=RANGES[filters["range"]])
         filtered = [alert for alert in filtered if alert["timestamp_raw"] and alert["timestamp_raw"] >= since]
+    filtered = _filter_by_text(filtered, filters)
     for name in FILTER_KEYS:
         if name in skip:
             continue
@@ -811,7 +835,7 @@ def verdict_stats(alerts, filters):
 
 def serialize_alert(alert, incident_of=None):
     out = {key: alert[key] for key in (
-        "alert_id", "rule_name", "hostname", "post_url", "timestamp", "timestamp_iso", "verdict", "severity",
+        "alert_id", "rule_name", "hostname", "user", "post_url", "timestamp", "timestamp_iso", "verdict", "severity",
         "siem", "siem_name",
         "confidence_score", "should_escalate", "occurrences", "steps", "detail")}
     if incident_of:
@@ -840,6 +864,17 @@ def get_filter_options(alerts):
         ("severity", "Severity", _ordered(_distinct_values(alerts, "severity", exclude_unknown=False),
                                           SEVERITY_ORDER)),
     )
+
+
+def get_text_options(alerts, limit=500):
+    """Suggestions for the host, rule and account boxes: the most frequent values first."""
+    out = {}
+    for key, field in TEXT_FILTERS.items():
+        counts = Counter(str(a.get(field) or "") for a in alerts)
+        counts.pop("", None)
+        counts.pop("unknown host", None)
+        out[key] = [value for value, _ in counts.most_common(limit)]
+    return out
 
 
 def get_escalate_options(alerts):
@@ -885,6 +920,7 @@ def index():
         siems=siems,
         filter_options=get_filter_options(loaded_alerts),
         escalate_options=get_escalate_options(loaded_alerts),
+        text_options=get_text_options(loaded_alerts),
         page_size=PAGE_SIZE,
         can_feedback=can_give_feedback(),
         can_retriage=can_give_feedback() and editions.has("retriage"),

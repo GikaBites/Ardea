@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS alerts (
     next_attempt_at TIMESTAMPTZ,
     last_error      TEXT,
     rule_id         TEXT,
+    rule_uuid       TEXT,                              -- the rule's Kibana id (for exception requests)
     rule_name       TEXT,
     host_name       TEXT,
     user_name       TEXT,
