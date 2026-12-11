@@ -23,13 +23,41 @@
 			try { navigator.clipboard.writeText(field.value).then(done, () => { field.select(); }); } catch (e) { field.select(); }
 		});
 	}
+	// Copy buttons. navigator.clipboard only works over HTTPS or on localhost, so fall back to a hidden text box.
+	function copyText(text) {
+		if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+		return new Promise((resolve, reject) => {
+			const box = document.createElement("textarea");
+			box.value = text;
+			box.setAttribute("readonly", "");
+			box.style.position = "fixed";
+			box.style.opacity = "0";
+			document.body.appendChild(box);
+			box.select();
+			let ok = false;
+			try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+			box.remove();
+			if (ok) resolve(); else reject(new Error("copy failed"));
+		});
+	}
 	document.addEventListener("click", (event) => {
 		const btn = event.target.closest("[data-copy]");
 		if (!btn) return;
-		navigator.clipboard?.writeText(btn.dataset.copy).then(() => {
-			const old = btn.textContent;
-			btn.textContent = "Copied";
-			window.setTimeout(() => { btn.textContent = old; }, 1200);
-		});
+		const old = btn.textContent;
+		copyText(btn.dataset.copy).then(
+			() => { btn.textContent = "Copied"; },
+			() => { btn.textContent = "Select the text and copy it by hand"; },
+		).finally(() => window.setTimeout(() => { btn.textContent = old; }, 1500));
 	});
+	// "Filter this table" boxes: hide the rows that don't contain the text
+	for (const input of document.querySelectorAll("[data-table-filter]")) {
+		const table = document.getElementById(input.dataset.tableFilter);
+		if (!table) continue;
+		input.addEventListener("input", () => {
+			const wanted = input.value.trim().toLowerCase();
+			for (const row of table.tBodies[0]?.rows || []) {
+				row.hidden = Boolean(wanted) && !row.textContent.toLowerCase().includes(wanted);
+			}
+		});
+	}
 })();

@@ -3,6 +3,7 @@
 All numbers come straight from the database. Every query is limited to the SIEMs the signed-in user may
 see (admins and unrestricted users: all), so an MSP customer's viewer only ever sees their own figures.
 """
+import re
 from datetime import datetime, timedelta, timezone
 
 from db import get_connection
@@ -58,6 +59,7 @@ def _params(period, siems, first_siem):
 
 _SCOPED = """
     SELECT a.alert_id, COALESCE(a.siem, %(first)s) AS siem, COALESCE(a.count, 1) AS raw, a.rule_name, a.rule_id,
+           a.rule_uuid,
            a.host_name, a.user_name, a.process_executable, a.parent_executable,
            t.verdict, t.severity, t.confidence, t.duration_ms, t.created_at, t.result
     FROM triage_results t JOIN alerts a USING (alert_id)
@@ -148,23 +150,39 @@ def trends(siems, first_siem, weeks: int = 12, now=None) -> list[dict]:
 
 
 # --------------------------------------------------------------------------- rule tuning
-def tuning(siems, first_siem, days: int = 30, min_alerts: int = 5, now=None) -> list[dict]:
+def pattern_filter(host: str = "", q: str = "") -> tuple[str, dict]:
+    """SQL condition and parameters for the host and search boxes on Rule tuning and Suppressions.
+    A host narrows each pattern to that host's alerts, so its exception can be limited to that host."""
+    return ("""(%(f_host)s = '' OR s.host_name ILIKE %(f_host_like)s)
+               AND (%(f_q)s = '' OR concat_ws(' ', s.rule_name, s.process_executable, s.parent_executable,
+                                              s.user_name) ILIKE %(f_q_like)s)""",
+            {"f_host": host, "f_host_like": f"%{_like_escape(host)}%",
+             "f_q": q, "f_q_like": f"%{_like_escape(q)}%"})
+
+
+def _like_escape(value: str) -> str:
+    return str(value).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def tuning(siems, first_siem, days: int = 30, min_alerts: int = 5, now=None, host: str = "", q: str = "") -> list[dict]:
     """Repeating patterns that Ardea always closed and no analyst disputed: candidates for an Elastic rule
     exception. Patterns of high-impact tactics, or with any True Positive / review / analyst objection, are
     never suggested."""
     now = now or datetime.now(timezone.utc)
     p = _params({"start": now - timedelta(days=days), "end": now}, siems, first_siem)
-    p.update(min_alerts=min_alerts, never=list(NEVER_TUNE_TACTICS))
+    cond, extra = pattern_filter(host, q)
+    p.update(min_alerts=min_alerts, never=list(NEVER_TUNE_TACTICS), **extra)
     with get_connection() as conn:
         rows = conn.execute(f"""
             WITH s AS ({_SCOPED}), f AS ({_LATEST_FEEDBACK})
-            SELECT s.siem, s.rule_name, max(s.rule_id) AS rule_id, s.process_executable, s.parent_executable,
+            SELECT s.siem, s.rule_name, max(s.rule_id) AS rule_id, max(s.rule_uuid) AS rule_uuid,
+                   s.process_executable, s.parent_executable,
                    s.user_name, sum(s.raw) AS raw, count(*) AS alerts,
                    count(DISTINCT s.host_name) AS hosts, min(s.host_name) AS a_host,
                    max(s.created_at) AS last_seen,
                    count(f.alert_id) FILTER (WHERE f.agrees) AS confirmed
             FROM s LEFT JOIN f USING (alert_id)
-            WHERE s.process_executable IS NOT NULL
+            WHERE s.process_executable IS NOT NULL AND {cond}
             GROUP BY s.siem, s.rule_name, s.process_executable, s.parent_executable, s.user_name
             HAVING sum(s.raw) >= %(min_alerts)s
                AND bool_and(s.verdict IN ('Benign Positive', 'False Positive'))
@@ -192,6 +210,45 @@ def exception_entries(r) -> list[dict]:
     if r.get("hosts") == 1 and r.get("a_host"):
         entries.append({"field": "host.name", "operator": "included", "type": "match", "value": r["a_host"]})
     return entries
+
+
+def exception_item(r, product: str = "Ardea", today=None) -> dict:
+    """One rule exception item for Kibana's "create rule exception items" API."""
+    exe = str(r["process_executable"]).replace("\\", "/").rsplit("/", 1)[-1] or r["process_executable"]
+    where = f" on {r['a_host']}" if r.get("hosts") == 1 and r.get("a_host") else ""
+    day = (today or datetime.now(timezone.utc)).strftime("%Y-%m-%d")
+    return {
+        "name": f"{exe}{where} (suggested by {product})"[:250],
+        "description": (f"Added from {product} rule tuning on {day}: {r.get('raw')} alerts in 30 days with this "
+                        f"exact pattern, all closed as benign or false, none disputed by an analyst.")[:1000],
+        "type": "simple",
+        "namespace_type": "single",
+        "tags": ["rule-tuning"],
+        "entries": r["entries"],
+    }
+
+
+_SAFE_ID = re.compile(r"[A-Za-z0-9_.:-]{1,200}")
+
+
+def safe_id(value) -> bool:
+    """Rule ids go into a request path: only plain ids, never spaces, slashes or query characters."""
+    return bool(value) and bool(_SAFE_ID.fullmatch(str(value)))
+
+
+def devtools_request(r, product: str = "Ardea", today=None) -> str:
+    """Ready to paste into Kibana Dev Tools (Console). One request when the rule's Kibana id is known,
+    otherwise a lookup first and a RULE_ID placeholder to replace."""
+    import json
+    body = json.dumps({"items": [exception_item(r, product, today)]}, indent=2, ensure_ascii=False)
+    head = f"# Exception for the rule \"{r['rule_name']}\""
+    if safe_id(r.get("rule_uuid")):
+        return f"{head}\nPOST kbn:/api/detection_engine/rules/{r['rule_uuid']}/exceptions\n{body}\n"
+    lookup = (f"GET kbn:/api/detection_engine/rules?rule_id={r['rule_id']}" if safe_id(r.get("rule_id"))
+              else "# Open the rule in Kibana: its id is the last part of the page address (…/rules/id/<id>).")
+    return (f"{head}\n# Step 1: run this, then copy the \"id\" value from the answer.\n{lookup}\n\n"
+            f"# Step 2: put that id in place of RULE_ID, then run this.\n"
+            f"POST kbn:/api/detection_engine/rules/RULE_ID/exceptions\n{body}\n")
 
 
 def _kql_escape(value: str) -> str:

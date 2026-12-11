@@ -96,8 +96,10 @@
 		</div>
 	</div>
 
+	<input type="search" class="form-control form-control-sm mb-2 users-filter" data-table-filter="users-table"
+		placeholder="Filter users by name, role or status" aria-label="Filter users" autocomplete="off" />
 	<div class="table-responsive mb-4">
-		<table class="table table-sm align-middle">
+		<table class="table table-sm align-middle" id="users-table">
 			<thead>
 				<tr>
 					<th>User</th><th>Role</th>{% if multi_siem %}<th>SIEMs</th>{% endif %}<th>Status</th><th>Last login</th><th>Created</th><th>Actions</th>
@@ -173,8 +175,10 @@
 	</div>
 
 	<h2 class="h6">Recent account activity</h2>
+	<input type="search" class="form-control form-control-sm mb-2 users-filter" data-table-filter="activity-table"
+		placeholder="Filter activity by user, event, IP or detail" aria-label="Filter activity" autocomplete="off" />
 	<div class="table-responsive">
-		<table class="table table-sm small">
+		<table class="table table-sm small" id="activity-table">
 			<thead><tr><th>Time</th><th>User</th><th>Event</th><th>Target</th><th>IP</th><th>Detail</th></tr></thead>
 			<tbody>
 				{% for e in events %}
@@ -193,4 +197,5 @@
 		</table>
 	</div>
 </main>
+<script src="{{ url_for('static', filename='js/insights.js') }}" defer></script>
 {% endblock %}

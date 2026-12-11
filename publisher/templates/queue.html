@@ -8,15 +8,16 @@
 			<h1 class="ins-title">Queue</h1>
 			{% if not locked and not disabled %}
 			<nav class="ins-tabs" aria-label="Whose alerts">
-				<a href="?who=mine&range={{ range_key }}" class="{{ 'is-active' if who == 'mine' }}">Mine ({{ counts.mine }})</a>
-				<a href="?who=unassigned&range={{ range_key }}" class="{{ 'is-active' if who == 'unassigned' }}">Unassigned ({{ counts.unassigned }})</a>
-				<a href="?who=all&range={{ range_key }}" class="{{ 'is-active' if who == 'all' }}">Everything open ({{ counts.all }})</a>
+				<a href="?who=mine&{{ keep }}" class="{{ 'is-active' if who == 'mine' }}">Mine ({{ counts.mine }})</a>
+				<a href="?who=unassigned&{{ keep }}" class="{{ 'is-active' if who == 'unassigned' }}">Unassigned ({{ counts.unassigned }})</a>
+				<a href="?who=all&{{ keep }}" class="{{ 'is-active' if who == 'all' }}">Everything open ({{ counts.all }})</a>
 			</nav>
 			{% endif %}
 		</div>
 		{% if not locked and not disabled %}
 		<form class="ins-controls" method="get" action="/queue">
 			<input type="hidden" name="who" value="{{ who }}" />
+			{% for k in ("q", "host", "severity") if f[k] %}<input type="hidden" name="{{ k }}" value="{{ f[k] }}" />{% endfor %}
 			<label class="visually-hidden" for="q-range">Period</label>
 			<select class="form-select form-select-sm" id="q-range" name="range" data-autosubmit>
 				{% for key, label in (("7d", "Last 7 days"), ("30d", "Last 30 days"), ("90d", "Last 90 days")) %}
@@ -42,8 +43,11 @@
 	{% else %}
 	{% if error %}<div class="alert alert-danger py-2" role="alert">{{ error }}</div>{% endif %}
 	{% if done %}<div class="alert alert-success py-2">Updated {{ done }} alert{{ 's' if done != '1' }}.</div>{% endif %}
+	{% set filter_keep = {"who": who, "range": range_key, "handled": "1" if show_handled else ""} %}
+	{% set filter_clear = "who=" ~ who ~ "&range=" ~ range_key ~ ("&handled=1" if show_handled else "") %}
+	{% include "_list_filters.html" %}
 	{% if not items %}
-	<section class="ins-block"><p class="mb-0 ins-muted">{% if who == "mine" %}Nothing is assigned to you.{% elif who == "unassigned" %}Every open alert has someone on it.{% else %}No alert that needs a person is waiting in this period.{% endif %}</p></section>
+	<section class="ins-block"><p class="mb-0 ins-muted">{% if f.q or f.host or f.severity %}No alert matches these filters. <a href="?{{ filter_clear }}">Clear filters</a>{% elif who == "mine" %}Nothing is assigned to you.{% elif who == "unassigned" %}Every open alert has someone on it.{% else %}No alert that needs a person is waiting in this period.{% endif %}</p></section>
 	{% else %}
 	<form method="post" action="/queue/work" class="ins-block">
 		<input type="hidden" name="csrf_token" value="{{ g.user.csrf_token }}" />
@@ -78,7 +82,7 @@
 					<a href="/?q={{ a.alert_id | urlencode }}"><strong>{{ a.rule_name }}</strong></a>
 					{% if inc_of.get(a.alert_id) and inc_of[a.alert_id][1] > 1 %}<a class="q-inc" href="/incidents/{{ inc_of[a.alert_id][0] }}">incident · {{ inc_of[a.alert_id][1] }} alerts</a>{% endif %}
 					{% if i.note %}<div class="ins-muted small">Note: {{ i.note }}</div>{% endif %}</td>
-				<td>{{ a.hostname }}{% if a.user %}<br><span class="ins-muted small">{{ a.user }}</span>{% endif %}</td>
+				<td><a href="?who={{ who }}&range={{ range_key }}&host={{ a.hostname | urlencode }}" title="Show only this host">{{ a.hostname }}</a>{% if a.user %}<br><span class="ins-muted small">{{ a.user }}</span>{% endif %}</td>
 				<td>{{ i.assignee or "—" }}</td>
 				<td>{{ "Reviewed" if i.reviewed and i.status != "resolved" else labels[i.status] }}</td>
 				<td class="text-end">{% if can_work and not i.handled and i.assignee != g.user.username %}<button class="btn btn-outline-light btn-sm" name="one" value="{{ a.alert_id }}">Take</button>{% endif %}</td>

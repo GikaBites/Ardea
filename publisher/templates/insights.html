@@ -35,6 +35,14 @@
 				{% for s in siems %}<option value="{{ s.id }}" {{ 'selected' if siem == s.id }}>{{ s.name }}</option>{% endfor %}
 			</select>
 			{% endif %}
+			{% if section in ("tuning", "suppressions") %}
+			<label class="visually-hidden" for="ins-q">Search</label>
+			<input class="form-control form-control-sm" type="search" id="ins-q" name="q" value="{{ f.q }}" placeholder="Rule or program" autocomplete="off" spellcheck="false" />
+			<label class="visually-hidden" for="ins-host">Host</label>
+			<input class="form-control form-control-sm" type="search" id="ins-host" name="host" value="{{ f.host }}" placeholder="Host name" autocomplete="off" spellcheck="false" />
+			<button class="btn btn-primary btn-sm">Filter</button>
+			{% if f.q or f.host %}<a class="ar-clear" href="/insights/{{ section }}{% if siem %}?siem={{ siem }}{% endif %}">Clear</a>{% endif %}
+			{% endif %}
 			{% if section == "report" %}<button type="button" class="ar-button" data-print>Print or save as PDF</button>{% endif %}
 		</form>
 		{% endif %}
@@ -160,7 +168,7 @@
 			</form>
 		</article>
 		{% else %}
-		<p class="ins-empty">No suggestions. They appear once analysts have called the same pattern benign or false at least 3 times in 30 days, using the feedback buttons on each alert.</p>
+		<p class="ins-empty">{% if f.q or f.host %}No suggestion matches these filters.{% else %}No suggestions. They appear once analysts have called the same pattern benign or false at least 3 times in 30 days, using the feedback buttons on each alert.{% endif %}</p>
 		{% endfor %}
 	</section>
 	<section class="ins-block">
@@ -182,29 +190,42 @@
 			</tbody>
 		</table></div>
 		{% else %}
-		<p class="ins-empty">No suppressions yet.</p>
+		<p class="ins-empty">{% if f.q or f.host %}No suppression matches these filters.{% else %}No suppressions yet.{% endif %}</p>
 		{% endif %}
 	</section>
 
 	{% else %}
+	<section class="ins-howto" aria-labelledby="howto-title">
+		<h2 id="howto-title">How to add an exception</h2>
+		<p class="mb-2">An exception tells the Elastic rule to stop alerting on one exact pattern. {{ product_name }} only suggests it; you add it in Kibana. The quickest way is Dev Tools:</p>
+		<ol>
+			<li>In Kibana, open the menu and go to <strong>Management → Dev Tools</strong>.</li>
+			<li>On a suggestion below, click <strong>Copy for Dev Tools</strong> and paste it into the Console on the left.</li>
+			<li>If you see <code>RULE_ID</code>, first click inside the <code>GET</code> line and press the ▶ button. Copy the <code>"id"</code> value from the answer on the right and put it in place of <code>RULE_ID</code>.</li>
+			<li>Click inside the <code>POST</code> line and press ▶. The answer shows the new exception.</li>
+			<li>Check it: <strong>Security → Rules</strong> → the rule → <strong>Rule exceptions</strong>. To undo, delete it there.</li>
+		</ol>
+		<p class="ins-muted">Use your own Kibana login: it must be allowed to edit rules ({{ product_name }}'s own key can only read). If your rules are in a Kibana space other than Default, add <code>/s/&lt;space id&gt;</code> after <code>kbn:</code>, for example <code>kbn:/s/soc/api/…</code>. An exception stops new alerts only; alerts already raised stay as they are. Prefer clicking? Open the rule, go to Rule exceptions → Add rule exception, and enter the conditions listed on the suggestion.</p>
+	</section>
 	<section class="ins-block">
 		<h2>Rule tuning suggestions</h2>
-		<p class="ins-muted">Patterns from the last 30 days that {{ product_name }} closed every time (at least 5 alerts) and no analyst disputed. An exception stops the rule from alerting on that exact pattern, so check each one before adding it: Kibana → Security → Rules → the rule → Rule exceptions → Add rule exception. Rules for credential access, lateral movement, impact and exfiltration are never suggested.</p>
+		<p class="ins-muted">Patterns from the last 30 days that {{ product_name }} closed every time (at least 5 alerts) and no analyst disputed. Check each one before you add it. Rules for credential access, lateral movement, impact and exfiltration are never suggested.{% if f.host %} Filtered to host <strong>{{ f.host }}</strong>: counts are for that host only, so the exception is limited to it when one host matches.{% endif %}</p>
 		{% for r in data.patterns %}
 		<article class="ins-pattern">
 			<header><strong>{{ r.rule_name }}</strong><span class="ins-muted">{{ r.raw }} alerts · {{ r.hosts }} host{{ '' if r.hosts == 1 else 's' }} · last {{ r.last_seen | localtime }}{% if siems | length > 1 %} · {{ siem_names.get(r.siem, r.siem) }}{% endif %}{% if r.confirmed %} · {{ r.confirmed }} confirmed by analysts{% endif %}</span></header>
 			<ul class="ins-conds">{% for e in r.entries %}<li><code>{{ e.field }}</code> is <code>{{ e.value }}</code></li>{% endfor %}</ul>
-			<div class="ins-copyrow">
-				<code class="ins-kql">{{ r.kql }}</code>
-				<button type="button" class="ar-button" data-copy="{{ r.kql }}">Copy query</button>
+			<div class="ins-devtools">
+				<details><summary>Show the Dev Tools request</summary><pre>{{ r.devtools }}</pre></details>
+				<div class="ins-devtools__bar">
+					<button type="button" class="btn btn-primary btn-sm" data-copy="{{ r.devtools }}">Copy for Dev Tools</button>
+					<button type="button" class="ar-button" data-copy="{{ r.kql }}" title="{{ r.kql }}">Copy as KQL query</button>
+					{% if r.rule_link %}<a class="ar-clear" href="{{ r.rule_link }}" target="_blank" rel="noopener noreferrer">Open the rule in Kibana</a>{% endif %}
+					{% if "RULE_ID" in r.devtools %}<span class="ins-muted small">Two steps: this rule's Kibana id is not known yet. Alerts collected from this version on carry it, and then it is one step.</span>{% endif %}
+				</div>
 			</div>
-			<details class="ins-json"><summary>Exception as JSON (Elastic exceptions API)</summary>
-				<pre>{{ r.entries | exception_json }}</pre>
-				<button type="button" class="ar-button" data-copy="{{ r.entries | exception_json }}">Copy JSON</button>
-			</details>
 		</article>
 		{% else %}
-		<p class="ins-empty">No suggestions yet. They appear once a pattern has been closed at least 5 times in 30 days. Alerts collected before this version have no process details and are not counted.</p>
+		<p class="ins-empty">{% if f.q or f.host %}No suggestion matches these filters.{% else %}No suggestions yet. They appear once a pattern has been closed at least 5 times in 30 days. Alerts collected before this version have no process details and are not counted.{% endif %}</p>
 		{% endfor %}
 	</section>
 	{% endif %}

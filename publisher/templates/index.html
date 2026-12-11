@@ -64,6 +64,18 @@
 			</label>
 		</div>
 
+		<div class="ar-toolbar__row ar-fields" aria-label="Filter by host, rule or account">
+			{% for key, label, hint in [("host", "Host", "e.g. web-01"), ("rule", "Rule", "part of a rule name"), ("user", "Account", "e.g. administrator")] %}
+			<label class="ar-field">
+				<span>{{ label }}</span>
+				<input type="search" id="f-{{ key }}" class="form-control form-control-sm" value="{{ filters[key] }}"
+					list="opts-{{ key }}" placeholder="{{ hint }}" autocomplete="off" spellcheck="false"
+					aria-label="{{ label }} contains" />
+				<datalist id="opts-{{ key }}">{% for v in text_options[key] %}<option value="{{ v }}"></option>{% endfor %}</datalist>
+			</label>
+			{% endfor %}
+		</div>
+
 		<div class="ar-toolbar__row ar-toolbar__chips">
 			{% for name, label, values in filter_options %}
 			<div class="ar-chipgroup" data-pill-group="{{ name }}">

@@ -774,6 +774,39 @@ a {
 	color: var(--ar-blue);
 }
 
+.ar-user {
+	font-family: var(--ar-font-mono);
+	font-size: 0.78rem;
+	color: var(--ar-text-2);
+}
+
+.ar-quick {
+	cursor: pointer;
+	border-radius: 4px;
+}
+
+.ar-quick:hover {
+	text-decoration: underline;
+	background: rgba(255, 255, 255, 0.06);
+}
+
+.ar-fields {
+	gap: 0.5rem 1rem;
+}
+
+.ar-field {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	margin: 0;
+	color: var(--ar-muted);
+	font-size: 0.85rem;
+}
+
+.ar-field .form-control {
+	width: 13rem;
+}
+
 .ar-siem {
 	padding: 0.05rem 0.45rem;
 	border: 1px solid var(--ar-line-2);
@@ -1423,6 +1456,20 @@ pre {
 .ins-tabs a.is-active { color: var(--ar-accent-2); background: var(--ar-accent-soft); border-color: rgba(143, 162, 255, 0.35); }
 .ins-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .ins-controls .form-select, .ins-controls .form-control { width: auto; }
+.ins-filters { display: flex; flex-wrap: wrap; gap: 0.5rem 0.9rem; align-items: center; margin: 0 0 1rem; }
+.ins-filters label { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; color: var(--ar-muted); font-size: 0.85rem; }
+.ins-filters .form-control { width: 12rem; }
+.ins-filters .form-select { width: auto; }
+.users-filter { max-width: 22rem; }
+.ins-filters__count { color: var(--ar-text-2); font-size: 0.85rem; }
+.ins-howto { background: var(--ar-panel-2); border-radius: 8px; padding: 0.9rem 1.1rem; margin: 0 0 1.2rem; }
+.ins-howto h2 { font-size: 1rem; margin: 0 0 0.5rem; }
+.ins-howto ol { margin: 0 0 0.5rem; padding-left: 1.3rem; }
+.ins-howto li { margin: 0.2rem 0; }
+.ins-howto p { margin: 0.3rem 0 0; font-size: 0.88rem; }
+.ins-devtools summary { cursor: pointer; color: var(--ar-text-2); font-size: 0.88rem; }
+.ins-devtools pre { max-height: 22rem; overflow: auto; background: var(--ar-panel-2); border-radius: 6px; padding: 0.6rem; margin: 0.5rem 0; white-space: pre-wrap; font-family: var(--ar-font-mono); font-size: 0.8rem; color: var(--ar-accent-2); overflow-wrap: anywhere; }
+.ins-devtools__bar { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-top: 0.6rem; }
 .ins-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.8rem; }
 .ins-kpis > div { background: var(--ar-panel); border: 1px solid var(--ar-line); border-left: 3px solid var(--ar-accent); border-radius: var(--ar-radius); padding: 0.9rem 1rem; display: grid; gap: 0.2rem; }
 .ins-kpis > div.is-good { border-left-color: var(--ar-safe); }
