@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS alerts (
     last_error      TEXT,
     rule_id         TEXT,
     rule_uuid       TEXT,                              -- the rule's Kibana id (for exception requests)
+    detail_key      TEXT,                              -- what an alert without a program is about (bursts)
     rule_name       TEXT,
     host_name       TEXT,
     user_name       TEXT,

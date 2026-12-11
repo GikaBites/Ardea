@@ -138,27 +138,8 @@ def _process(conn, llm, row: dict):
                                          "hostname": row["host_name"], **_siem_fields(row["siem"])},
                         {"model": None, "prompt_version": config.PROMPT_VERSION})
         return
-    ctx = build_context(raw, occurrences=row["count"] or 1)
-    ctx["siem"] = row["siem"]
-    s = suppress.find(conn, row)
-    if s is not None:
-        why_not = suppress.blocked(ctx)
-        if why_not is None:
-            final = enrich_result(suppress.verdict(s), ctx, row)
-            db.store_result(conn, alert_id, final, {"model": None, "prompt_version": config.PROMPT_VERSION,
-                                                    "steps": 0, "tool_calls": 0, "duration_ms": 0})
-            suppress.record_hit(conn, s)
-            log.info("alert %s -> %s by suppression #%s", alert_id, final["verdict"], s["id"])
-            return
-        log.info("alert %s matches suppression #%s but is investigated: %s", alert_id, s["id"], why_not)
-    burst = flood.find(conn, row) if flood.blocked(ctx) is None else None
-    if burst is not None:
-        final = enrich_result(flood.verdict(burst), ctx, row)
-        db.store_result(conn, alert_id, final, {"model": None, "prompt_version": config.PROMPT_VERSION,
-                                                "steps": 0, "tool_calls": 0, "duration_ms": 0},
-                        notifier.build_notifications(final, row.get("user_name")))
-        log.info("alert %s -> %s reused from %s investigated alerts of the same burst", alert_id, final["verdict"],
-                 len(burst["samples"]))
+    ctx = _context(conn, row, raw)
+    if _shortcut(conn, row, ctx):
         return
     pb = playbooks.resolve(ctx)
     try:
@@ -171,6 +152,90 @@ def _process(conn, llm, row: dict):
     db.store_result(conn, alert_id, final, meta, notifier.build_notifications(final, row.get("user_name")))
     log.info("alert %s -> %s (conf %s, %s tool calls, %s ms)", alert_id, final["verdict"],
              final["confidence"], meta["tool_calls"], meta["duration_ms"])
+
+
+def _context(conn, row: dict, raw: dict) -> dict:
+    """The alert's context for the model, and its detail_key (saved, so later alerts can match its burst)."""
+    ctx = build_context(raw, occurrences=row["count"] or 1)
+    ctx["siem"] = row["siem"]
+    row["detail_key"] = flood.detail_key(raw.get("_source") or {})
+    db.set_detail_key(conn, row["alert_id"], row["detail_key"])
+    return ctx
+
+
+def _shortcut(conn, row: dict, ctx: dict) -> bool:
+    """Close the alert without the model when a suppression or a burst's verdict applies. True if stored."""
+    alert_id = row["alert_id"]
+    s = suppress.find(conn, row)
+    if s is not None:
+        why_not = suppress.blocked(ctx)
+        if why_not is None:
+            final = enrich_result(suppress.verdict(s), ctx, row)
+            db.store_result(conn, alert_id, final, {"model": None, "prompt_version": config.PROMPT_VERSION,
+                                                    "steps": 0, "tool_calls": 0, "duration_ms": 0})
+            suppress.record_hit(conn, s)
+            log.info("alert %s -> %s by suppression #%s", alert_id, final["verdict"], s["id"])
+            return True
+        log.info("alert %s matches suppression #%s but is investigated: %s", alert_id, s["id"], why_not)
+    why_not = flood.blocked(ctx)
+    burst = flood.find(conn, row, review_only=why_not == flood.HIGH_IMPACT) \
+        if why_not in (None, flood.HIGH_IMPACT) else None
+    if burst is not None:
+        final = enrich_result(flood.verdict(burst), ctx, row)
+        db.store_result(conn, alert_id, final, {"model": None, "prompt_version": config.PROMPT_VERSION,
+                                                "steps": 0, "tool_calls": 0, "duration_ms": 0},
+                        notifier.build_notifications(final, row.get("user_name")))
+        log.info("alert %s -> %s reused from %s investigated alerts of the same burst", alert_id, final["verdict"],
+                 len(burst["samples"]))
+        return True
+    return False
+
+
+def drain_burst(conn, row: dict) -> int:
+    """After an alert is done, give the burst's verdict to the alerts of the same pattern still waiting, so they
+    leave the queue now instead of one by one hours later. Each one is checked on its own (high-impact tactic,
+    text that tries to instruct the model, a verdict of the burst that changed): those stay in the queue for a
+    full investigation. Stops at the first one whose burst verdict can't be reused. Returns how many it closed."""
+    if not row.get("process_executable") and not row.get("detail_key"):
+        return 0
+    done = 0
+    for alert_id in flood.waiting_siblings(conn, row):
+        if not _running:
+            break
+        sib = db.claim_alert(conn, alert_id)
+        if sib is None:
+            continue                                    # another worker took it
+        _alive(f"burst {alert_id}")
+        sib["siem"] = sib.get("siem") or elastic.default_id()
+        outcome = "stop"
+        try:
+            if sib["siem"] in elastic.configured():
+                with elastic.use(sib["siem"]):
+                    raw = elastic.fetch_alert(sib.get("elastic_id") or alert_id)
+                    if raw is None:
+                        outcome = "skip"
+                    else:
+                        ctx = _context(conn, sib, raw)
+                        if _shortcut(conn, sib, ctx):
+                            outcome = "done"
+                        elif flood.blocked(ctx) == flood.HIGH_IMPACT:
+                            outcome = "stop"         # same rule, same tactic: none of the others will be reused
+                        elif flood.blocked(ctx) is not None or (
+                                not sib.get("process_executable") and sib["detail_key"] != row.get("detail_key")):
+                            outcome = "skip"         # this one is different: a full investigation later
+        except Exception:
+            log.exception("burst: could not check alert %s; it stays in the queue", alert_id)
+            outcome = "stop"
+        if outcome == "done":
+            done += 1
+            continue
+        db.unclaim_alert(conn, alert_id)
+        if outcome == "stop":
+            break
+    if done:
+        log.info("burst %s: the verdict was given to %s waiting alerts of the same pattern", row.get("rule_name"),
+                 done)
+    return done
 
 
 def llm_ready(llm) -> bool:
@@ -391,9 +456,11 @@ def run_worker():
                                        "max_seconds": config.MAX_WALL_SECONDS})
             limit = config.MAX_WALL_SECONDS + config.LLM_TIMEOUT + 300
             _alive(f"alert {row['alert_id']}")
+            finished = False
             _hard_limit(limit)
             try:
                 process(conn, llm, row)
+                finished = True
             except Overrun as where:
                 log.error("alert %s ran past %s minutes and was stopped (attempt %s). It was here:\n%s",
                           row["alert_id"], limit // 60, row["attempts"], where)
@@ -407,6 +474,17 @@ def run_worker():
                 _give_up_or_retry(conn, row, f"{type(exc).__name__}: {exc}")
             finally:
                 signal.alarm(0)
+            if finished:
+                _hard_limit(900)                 # alerts of the same burst still waiting: seconds each
+                try:
+                    drain_burst(conn, row)
+                except Overrun:
+                    log.warning("burst: giving the verdict to waiting alerts took too long; the rest stay queued")
+                    conn = _reconnect(conn)      # a leased one goes back to the queue when its lease expires
+                except Exception:
+                    log.exception("burst: could not give the verdict to waiting alerts; they stay queued")
+                finally:
+                    signal.alarm(0)
         except Overrun as where:                 # an alarm that fired outside the guarded calls
             log.error("worker step stopped by the time limit. It was here:\n%s", where)
             conn = _reconnect(conn)
