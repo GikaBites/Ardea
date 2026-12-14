@@ -378,3 +378,21 @@ def test_path_prefix_filter_and_drive_placeholder(monkeypatch):
     assert {"prefix": {"file.path": {"value": "D:\\", "case_insensitive": True}}} in sent["query"]["bool"]["filter"]
     with pytest.raises(siem_tools.ToolInputError):
         siem_tools.search_host_events(scope, "ws01", "network", path_prefix="D:\\")
+
+
+def test_baseline_does_not_count_the_alert_day_as_history(monkeypatch):
+    """A web shell that ran 40 times today is new here, not a routine with 40 runs of history."""
+    import elastic
+    import siem_tools
+    days = ["2026-12-10T00:00:00.000Z", "2026-12-11T00:00:00.000Z"]
+    resp = {"hits": {"hits": [], "total": {"value": 40}}, "aggregations": {
+        "per_day": {"buckets": [{"key_as_string": d, "doc_count": 20} for d in days]},
+        "first": {"value_as_string": days[0]}, "last": {"value_as_string": days[1]}}}
+    monkeypatch.setattr(elastic, "search", lambda index, body: resp)
+    scope = siem_tools.InvestigationScope({"process_names": ["cmd.exe"]}, "2026-12-11T08:45:00Z")
+    out = siem_tools.get_baseline(scope, "process.name", "cmd.exe")
+    assert out["days_with_activity_before_alert_day"] == 1 and out["interpretation_hint"].startswith("New here")
+    resp["aggregations"]["per_day"]["buckets"] = [{"key": 1764547200000 + i * 86400000, "doc_count": 5}
+                                                  for i in range(9)]           # 1-9 Dec, as epoch ms
+    out = siem_tools.get_baseline(scope, "process.name", "cmd.exe")
+    assert out["days_with_activity_before_alert_day"] == 9 and not out["interpretation_hint"].startswith("New")

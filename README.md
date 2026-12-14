@@ -978,13 +978,26 @@ the burst reuses it within seconds, with the investigated alerts named in the su
 for the model. As soon as a verdict can be reused, the alerts of that burst already waiting in the queue get it
 straight away, so the queue empties at once. Alerts without a program (PowerShell script logs, some Windows
 events) count as one burst when they have the same rule, the same account and are about the same script, file,
-registry key or group; every computer account (`NAME$`) counts as one account. A True Positive is never reused,
-and neither are alerts with text that tries to instruct the model. For alerts with a high-impact tactic
+registry key or group; every computer account (`NAME$`) counts as one account. When the program is a shell or
+script host (cmd, PowerShell, wscript, rundll32), the command line must match too. A True Positive is never
+reused, and neither are alerts with text that tries to instruct the model, alerts whose command looks like an
+attacker's (whoami and other discovery commands, output sent to a temp file, download-and-run) or failed
+investigations. For alerts with a high-impact tactic
 (credential access, lateral movement, impact, exfiltration) only "Needs Human Review" is reused: they still go
 to a person, they just don't wait for the model to say so again. Nothing is reused once an analyst disagreed
 with a verdict of the burst, and every 25th reused alert is investigated in full again. Verdicts are reused
 for 24 hours; on a slow server, make that longer than your queue's waiting time.
 *Settings → How alerts are handled → Handle bursts quickly* switches it off; the numbers are under Advanced.
+
+### Web shells: marked as attacks by code
+
+When a web or database server process (IIS `w3wp.exe`, Tomcat, Apache, nginx, PHP, SQL Server) runs discovery
+commands (`whoami`, `hostname`, `ipconfig`, `net user`, `set /a`), writes command output to a temp folder,
+prints marker strings around its commands, starts a hidden PowerShell, downloads and runs a script, or creates
+a scheduled task, Ardea marks the alert True Positive with severity High, whatever the model wrote. Such
+alerts are never given a burst's or a suppression's verdict. Business software that starts PowerShell from
+Tomcat for its own work (for example to read a share path) is not affected: it still goes to a person, and an
+Elastic rule exception for its exact command lines takes it out of the queue.
 
 ### A second worker for questions and tests
 

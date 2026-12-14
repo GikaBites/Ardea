@@ -103,6 +103,7 @@ class Investigation:
         self.started = time.monotonic()
         self.budget_exhausted = False
         self.strong_signs = strong_signs.from_alert(ctx["fields_text"])   # code-checked attack signs
+        self.critical_signs = strong_signs.critical_from_alert(ctx["fields_text"])
 
     # ------------------------------------------------------------------ audit helper
     def _audit(self, kind, **kw):
@@ -162,6 +163,9 @@ class Investigation:
             for sign in strong_signs.from_tool_result(name, args, result):
                 if sign not in self.strong_signs:
                     self.strong_signs.append(sign)
+            server = strong_signs.server_in_tree(name, result)
+            if server and not self.critical_signs:
+                self.critical_signs = strong_signs.critical_from_alert(self.ctx["fields_text"], server)
         if error:
             shown = f"TOOL {status.upper()}: {error}"
             self.seen_calls[signature] = f"an error ({error[:60]})"
@@ -444,7 +448,8 @@ what can change the verdict, then call finish_investigation.{search_note}"""
                                                 playbook=self.playbook, budget_exhausted=self.budget_exhausted,
                                                 history=self.history, closure_review=review,
                                                 context_overflow=self.context_overflow,
-                                                strong_signs=self.strong_signs)
+                                                strong_signs=self.strong_signs,
+                                                critical_signs=self.critical_signs)
                 self._audit("final", status="ok", result=final, duration_ms=int((time.monotonic() - t0) * 1000))
                 if notes:
                     self._audit("guardrail", status="ok", result={"notes": notes})
@@ -457,18 +462,29 @@ what can change the verdict, then call finish_investigation.{search_note}"""
                 messages.append({"role": "user", "content":
                                  f"Your JSON was invalid: {last_error}\nReturn ONLY corrected JSON matching the schema."})
         final = fallback_verdict(f"model could not produce a valid verdict ({last_error[:120] if last_error else '?'})")
-        self._audit("guardrail", status="ok", result={"notes": ["fallback verdict used"]})
-        return final, ["fallback verdict used"]
+        notes = ["fallback verdict used"]
+        if self.critical_signs:                     # the model failed, but the attack sign is certain
+            final["severity"] = "High"
+            final["summary"] = f"Automatic check: {self.critical_signs[0][:300]}. {final['summary']}"[:600]
+            notes.append("critical attack sign -> severity High")
+        self._audit("guardrail", status="ok", result={"notes": notes})
+        return final, notes
 
     def _strong_signs_note(self) -> str:
-        if not self.strong_signs:
-            return ""
-        return ("Automatic checks found strong attack signs: " + "; ".join(self.strong_signs[:3]) +
-                ". This alert will not be closed automatically. Say in key_findings what they mean.\n")
+        note = ""
+        if self.critical_signs:
+            note += ("Automatic checks found a CRITICAL attack sign: " + "; ".join(self.critical_signs[:2]) +
+                     ". This alert is a True Positive with severity High or Critical. Do not call it routine or "
+                     "known: explain what the attacker did and give concrete containment steps.\n")
+        if self.strong_signs:
+            note += ("Automatic checks found strong attack signs: " + "; ".join(self.strong_signs[:3]) +
+                     ". This alert will not be closed automatically. Say in key_findings what they mean.\n")
+        return note
 
     def _closure_still_possible(self, v: ModelVerdict) -> bool:
         """Skip the (CPU-expensive) review when code guardrails will force a human review anyway."""
         return not (self.ctx["injection_markers"] or v.prompt_injection_suspected or self.strong_signs
+                    or self.critical_signs
                     or self.playbook.get("never_auto_close") or v.confidence < config.MIN_CONFIDENCE_TO_CLOSE)
 
     def _review_closure(self, messages, valid_ids) -> dict:

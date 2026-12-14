@@ -196,7 +196,7 @@ def drain_burst(conn, row: dict) -> int:
     leave the queue now instead of one by one hours later. Each one is checked on its own (high-impact tactic,
     text that tries to instruct the model, a verdict of the burst that changed): those stay in the queue for a
     full investigation. Stops at the first one whose burst verdict can't be reused. Returns how many it closed."""
-    if not row.get("process_executable") and not row.get("detail_key"):
+    if flood.needs_detail(row) and not row.get("detail_key"):
         return 0
     done = 0
     for alert_id in flood.waiting_siblings(conn, row):
@@ -221,7 +221,7 @@ def drain_burst(conn, row: dict) -> int:
                         elif flood.blocked(ctx) == flood.HIGH_IMPACT:
                             outcome = "stop"         # same rule, same tactic: none of the others will be reused
                         elif flood.blocked(ctx) is not None or (
-                                not sib.get("process_executable") and sib["detail_key"] != row.get("detail_key")):
+                                flood.needs_detail(sib) and sib["detail_key"] != row.get("detail_key")):
                             outcome = "skip"         # this one is different: a full investigation later
         except Exception:
             log.exception("burst: could not check alert %s; it stays in the queue", alert_id)

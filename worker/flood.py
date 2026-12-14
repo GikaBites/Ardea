@@ -1,7 +1,9 @@
 """Flood guard: when one rule fires again and again with the same program, investigate a few, reuse the rest.
 
 A "pattern" is the same SIEM, rule, program and parent program (the host and account may differ, which is
-what a burst across many machines looks like). Alerts without a program (PowerShell script logs, Windows
+what a burst across many machines looks like). When the program is a shell or script host (cmd, PowerShell,
+wscript, rundll32...), the command line must match too (ids and numbers taken out): "java.exe started cmd.exe"
+says nothing on its own, a patch script and a web shell look the same there. Alerts without a program (PowerShell script logs, Windows
 events such as 4799) form a pattern by SIEM, rule, account and what the alert is about (detail_key: the same
 script, file, registry key, group or event code). Every computer account (NAME$) counts as one account, so the
 same event from the machines themselves is one burst. When at least FLOOD_SAMPLE alerts of the pattern were fully
@@ -16,7 +18,9 @@ Never reused:
   * a closing verdict for an alert with a high-impact tactic (credential access, lateral movement, impact,
     exfiltration): there only 'Needs Human Review' is reused, so the alert still goes to a person, it just
     doesn't wait hours for the model to say so again;
-  * alerts with text that tries to instruct the model;
+  * alerts with text that tries to instruct the model, a critical attack sign, or a command that looks like
+    an attacker's (discovery commands, output to a temp file, download-and-run; strong_signs.py);
+  * a failed investigation (timeout, invalid answer): it is never used as a sample;
   * alerts with neither a program nor an account (nothing to compare).
 Every FLOOD_RECHECK_EVERY reused alerts, one is investigated in full again, so a pattern that changes is noticed.
 
@@ -30,6 +34,7 @@ from datetime import timedelta
 
 import appsettings
 import config
+import strong_signs
 
 log = logging.getLogger("flood")
 PROTECTED_TACTICS = {"Credential Access", "Lateral Movement", "Impact", "Exfiltration"}
@@ -54,6 +59,10 @@ def blocked(ctx: dict) -> str | None:
     """Why a burst verdict can't simply be reused for this alert (HIGH_IMPACT: only 'Needs Human Review' can)."""
     if ctx.get("injection_markers"):                 # checked first: never reused, not even for review
         return "text that tries to instruct the model"
+    if strong_signs.critical_from_alert(ctx.get("fields_text") or ""):
+        return "critical attack sign (investigated on its own)"
+    if strong_signs.attack_like_command(ctx.get("fields_text") or ""):
+        return "a command that looks like an attacker's (investigated on its own)"
     tactics = {m.get("tactic") for m in ctx["rule"].get("mitre") or []}
     if tactics & PROTECTED_TACTICS:
         return HIGH_IMPACT
@@ -64,6 +73,21 @@ _VOLATILE = re.compile(
     r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b"
     r"|\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}\S*|\b\d{5,}\b"
     r"|\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{8,}\b", re.I)
+# Programs whose command line is what matters: for these the burst pattern includes the command line.
+SHELLS = {"cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe", "mshta.exe", "rundll32.exe",
+          "regsvr32.exe", "bash", "sh", "zsh", "dash"}
+
+
+def by_command(executable) -> bool:
+    """True when bursts of this program must also match on the command line (detail_key)."""
+    return str(executable or "").replace("/", "\\").rsplit("\\", 1)[-1].lower() in SHELLS
+
+
+def needs_detail(row: dict) -> bool:
+    """True when this alert's pattern includes detail_key: no program, or a shell / script host."""
+    return not row.get("process_executable") or by_command(row["process_executable"])
+
+
 DETAIL_FIELDS = ("powershell.file.script_block_hash", "file.path", "registry.path", "group.name",
                  "winlog.event_data.TargetUserName", "event.code")
 
@@ -91,6 +115,10 @@ def detail_key(src: dict) -> str:
         text = _get(src, "powershell.file.script_block_text")
         if text:
             parts[0] = hashlib.sha256(_VOLATILE.sub("#", str(text).strip().lower()).encode()).hexdigest()
+    if by_command(_get(src, "process.executable") or _get(src, "process.name")):
+        cmd = _get(src, "process.command_line")
+        cmd = cmd[0] if isinstance(cmd, list) and cmd else cmd
+        parts.append(_VOLATILE.sub("#", str(cmd or "").strip().lower()))
     return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()[:32]
 
 
@@ -107,8 +135,14 @@ def _pattern(row: dict, with_detail: bool = True) -> tuple[str, dict] | None:
     base = "a.siem IS NOT DISTINCT FROM %(siem)s AND a.rule_name = %(rule)s AND a.alert_id <> %(id)s"
     if row.get("process_executable"):
         params.update(exe=row["process_executable"], parent=row.get("parent_executable"))
-        return (base + " AND a.process_executable = %(exe)s"
-                       " AND a.parent_executable IS NOT DISTINCT FROM %(parent)s"), params
+        where = (base + " AND a.process_executable = %(exe)s"
+                        " AND a.parent_executable IS NOT DISTINCT FROM %(parent)s")
+        if with_detail and by_command(row["process_executable"]):
+            if not row.get("detail_key"):
+                return None
+            params.update(detail=row["detail_key"])
+            where += " AND a.detail_key = %(detail)s"
+        return where, params
     who = account(row.get("user_name"))
     if not who:
         return None
@@ -126,6 +160,12 @@ def _pattern(row: dict, with_detail: bool = True) -> tuple[str, dict] | None:
 
 def window_hours() -> int:
     return _int("FLOOD_WINDOW_HOURS", 24, 1, 168)
+
+
+def _failed(r) -> bool:
+    """A failed triage (verdict_schema.fallback_verdict): it says nothing about the pattern."""
+    summary = str((r["result"] or {}).get("summary") or "")
+    return "Automated triage failed:" in summary[:400] or (r["confidence"] == 0 and r["verdict"] == "Needs Human Review")
 
 
 def find(conn, row: dict, review_only: bool = False) -> dict | None:
@@ -148,8 +188,8 @@ def find(conn, row: dict, review_only: bool = False) -> dict | None:
         {**params, "window": timedelta(hours=window_hours())}).fetchall()
     if not rows or any(r["verdict"] == "True Positive" or r["disputed"] or r["called_tp"] for r in rows):
         return None
-    full = [r for r in rows if r["model"] and (r["result"] or {}).get("investigation", {}).get("stop_reason")
-            not in ("flood_reused", "suppressed")]
+    full = [r for r in rows if r["model"] and not _failed(r)
+            and (r["result"] or {}).get("investigation", {}).get("stop_reason") not in ("flood_reused", "suppressed")]
     if len(full) < sample:
         return None
     full_ids = {r["alert_id"] for r in full}
@@ -172,18 +212,18 @@ def find(conn, row: dict, review_only: bool = False) -> dict | None:
     if verdict != "Needs Human Review" and min(r["confidence"] or 0 for r in recent) < config.MIN_CONFIDENCE_TO_CLOSE:
         return None
     return {"verdict": verdict, "samples": recent, "base": recent[0]["result"] or {}, "reused_before": since_last_full,
-            "by_program": bool(row.get("process_executable"))}
+            "by_program": bool(row.get("process_executable")), "by_command": by_command(row.get("process_executable"))}
 
 
 def waiting_siblings(conn, row: dict, limit: int = 300) -> list[str]:
     """Alerts that may be of the same pattern and are waiting in the queue now, oldest first. Without a program,
     their detail_key is not known yet: the worker works it out for each one before reusing anything."""
-    pattern = _pattern(row, with_detail=False) if enabled() and (row.get("process_executable")
-                                                                 or row.get("detail_key")) else None
+    pattern = _pattern(row, with_detail=False) if enabled() and (row.get("detail_key")
+                                                                 or not needs_detail(row)) else None
     if pattern is None:
         return []
     where, params = pattern
-    if not row.get("process_executable"):            # skip the ones already found to be about something else
+    if needs_detail(row):                            # skip the ones already found to be about something else
         where += " AND (a.detail_key IS NULL OR a.detail_key = %(detail)s)"
         params["detail"] = row["detail_key"]
     return [r["alert_id"] for r in conn.execute(f"""
@@ -198,14 +238,18 @@ def verdict(found: dict) -> dict:
     ids = ", ".join(s["alert_id"].split(":")[-1][:12] for s in samples)
     hosts = sorted({s["host_name"] for s in samples if s["host_name"]})
     conf = min(int(s["confidence"] or 0) for s in samples)
-    what = ("program and parent program" if found.get("by_program", True)
-            else "account, about the same script, file or event (the alert has no program)")
+    order = ["Informational", "Low", "Medium", "High", "Critical"]
+    sevs = [(s["result"] or {}).get("severity") for s in samples]
+    severity = max((v for v in sevs if v in order), key=order.index, default=base.get("severity") or "Low")
+    what = ("account, about the same script, file or event (the alert has no program)"
+            if not found.get("by_program", True) else
+            "program, parent program and command line" if found.get("by_command") else "program and parent program")
     summary = (f"Part of a burst: {len(samples)} alerts with the same rule and {what} were investigated "
                f"recently{' (on ' + ', '.join(hosts[:4]) + ')' if hosts else ''} and every time the verdict "
                f"was {found['verdict']}, so it was reused without a new investigation (alerts {ids}). "
                f"Earlier finding: {base.get('summary') or ''}")
     return {
-        "verdict": found["verdict"], "severity": base.get("severity") or "Low", "confidence": conf,
+        "verdict": found["verdict"], "severity": severity, "confidence": conf,
         "summary": summary[:2000], "malicious_hypothesis": base.get("malicious_hypothesis", ""),
         "benign_hypothesis": base.get("benign_hypothesis", ""), "key_findings": [],
         "information_gaps": ["This alert itself was not investigated; open an investigated alert of the burst "
