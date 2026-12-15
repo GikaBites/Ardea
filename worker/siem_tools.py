@@ -242,6 +242,16 @@ def search_host_events(scope: InvestigationScope, host: str, category: str,
     return result
 
 
+def _bucket_day(bucket: dict) -> str:
+    """YYYY-MM-DD of a date_histogram bucket (key_as_string, or the key in epoch milliseconds)."""
+    if bucket.get("key_as_string"):
+        return str(bucket["key_as_string"])[:10]
+    try:
+        return datetime.fromtimestamp(int(bucket["key"]) / 1000, tz=timezone.utc).date().isoformat()
+    except (KeyError, TypeError, ValueError):
+        return "9999-99-99"
+
+
 def get_baseline(scope: InvestigationScope, field: str, value: str, host: str | None = None, days: int = 30):
     """How common is this executable / process name / hash / exact command line?
     Answers 'is this normal here?' — usually the single most useful FP-vs-TP pivot."""
@@ -280,8 +290,14 @@ def get_baseline(scope: InvestigationScope, field: str, value: str, host: str | 
                 for b in aggs.get(name, {}).get("buckets", [])]
     per_day = aggs.get("per_day", {}).get("buckets", [])
     total = _total(data)
+    # Days before the alert's own day: the alert and the attack around it must not count as "history".
+    alert_day = scope.anchor.date().isoformat()
+    days_before = len([b for b in per_day if _bucket_day(b) < alert_day])
     hint = ("Regular daily activity over many days with the same parent/user suggests "
             "automation; first_seen close to the alert time suggests something new.")
+    if total and days_before < 3:
+        hint = (f"New here: seen on only {days_before} day(s) before the alert's day. This is NOT an established "
+                f"routine, whatever the total count; most of these runs are the alert's own activity.")
     if not total:
         hint = ("No process-start events found. This is a gap, not a suspicious sign: the program may be "
                 "new, or its process starts are not logged (e.g. the alert came from Windows Security "
@@ -292,6 +308,7 @@ def get_baseline(scope: InvestigationScope, field: str, value: str, host: str | 
         "total_executions": total,
         "distinct_hosts": aggs.get("hosts", {}).get("value"),
         "days_with_activity": len(per_day),
+        "days_with_activity_before_alert_day": days_before,
         "first_seen": aggs.get("first", {}).get("value_as_string"),
         "last_seen": aggs.get("last", {}).get("value_as_string"),
         "top_hosts": buckets("top_hosts"), "top_users": buckets("top_users"),

@@ -319,3 +319,57 @@ def test_high_impact_burst_reuses_human_review_for_waiting_alerts(conn, monkeypa
     conn.execute("DELETE FROM triage_results WHERE alert_id IN ('hq:f20', 'hq:f21')")
     assert worker.drain_burst(conn, leader) == 0                              # never closed without the model
     assert conn.execute("SELECT count(*) AS n FROM alerts WHERE status = 'new'").fetchone()["n"] == 2
+
+
+def test_failed_triages_are_never_burst_samples(conn):
+    """A timeout stored as 'Needs Human Review' says nothing about the pattern: it must not be reused."""
+    for n in range(3):
+        aid = add(conn, n, "Needs Human Review", conf=0)["alert_id"]
+        conn.execute("""UPDATE triage_results SET result = jsonb_set(result, '{summary}',
+                        '"Automated triage failed: ReadTimeout after 3 attempts. Please triage manually."')
+                        WHERE alert_id = %s""", (aid,))
+    assert flood.find(conn, add(conn, 90)) is None
+    for n in range(3, 6):
+        add(conn, n, "Needs Human Review", conf=60)
+    assert flood.find(conn, add(conn, 91))["verdict"] == "Needs Human Review"
+
+
+def test_reused_verdict_keeps_the_highest_severity(conn):
+    for n in range(3):
+        add(conn, n, "Needs Human Review", conf=60)
+    conn.execute("""UPDATE triage_results SET result = jsonb_set(result, '{severity}', '"High"')
+                    WHERE alert_id = 'hq:f1'""")
+    assert flood.verdict(flood.find(conn, add(conn, 90)))["severity"] == "High"
+
+
+def test_shell_bursts_also_match_the_command_line(conn):
+    """java.exe -> cmd.exe running a patch script must not lend its verdict to java.exe -> cmd.exe running whoami."""
+    cmd, java = r"C:\Windows\System32\cmd.exe", r"C:\Program Files\Java\bin\java.exe"
+
+    def shell(n, verdict=None, detail=None):
+        row = add(conn, n, verdict, exe=cmd, detail=detail)
+        conn.execute("UPDATE alerts SET parent_executable = %s WHERE alert_id = %s", (java, row["alert_id"]))
+        return {**row, "parent_executable": java}
+    for n in range(3):
+        shell(n, "Benign Positive", detail="getenv")
+    assert flood.find(conn, shell(90, detail="getenv"))["verdict"] == "Benign Positive"
+    assert flood.find(conn, shell(91, detail="whoami")) is None          # another command: investigated
+    assert flood.find(conn, shell(92)) is None                           # command not worked out yet
+    v = flood.verdict(flood.find(conn, shell(93, detail="getenv")))
+    assert "command line" in v["summary"]
+
+
+def test_detail_key_of_shells_includes_the_command_line():
+    def src(cmd, name="cmd.exe"):
+        return {"process": {"name": name, "executable": rf"C:\Windows\System32\{name}", "command_line": cmd}}
+    patch = src(r'cmd /C "C:\db\tools\check_env.bat"')
+    assert flood.detail_key(patch) == flood.detail_key(src(r'cmd /C "C:\db\tools\check_env.bat"'))
+    assert flood.detail_key(patch) != flood.detail_key(src("cmd /c whoami"))
+    assert flood.detail_key(src("a 1234567", "agent.exe")) == flood.detail_key(src("b", "agent.exe"))  # not a shell
+
+
+def test_attacker_like_commands_are_never_reused():
+    ctx = {"rule": {"mitre": []}, "fields_text": "process.command_line: cmd /c whoami\nprocess.parent.name: java.exe"}
+    assert flood.blocked(ctx) and flood.blocked(ctx) != flood.HIGH_IMPACT
+    ctx["fields_text"] = 'process.command_line: cmd /C "C:\\db\\tools\\check_env.bat"'
+    assert flood.blocked(ctx) is None

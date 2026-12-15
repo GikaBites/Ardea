@@ -148,7 +148,8 @@ def apply_guardrails(v: ModelVerdict, valid_evidence_ids: set[str], *, injection
                      playbook: dict, budget_exhausted: bool, history: list[dict] | None = None,
                      closure_review: dict | None = None,
                      context_overflow: bool = False,
-                     strong_signs: list[str] | None = None) -> tuple[dict, list[str]]:
+                     strong_signs: list[str] | None = None,
+                     critical_signs: list[str] | None = None) -> tuple[dict, list[str]]:
     """Deterministic rules the model cannot override. Returns (final dict, list of guardrail notes)."""
     notes = []
     out = v.model_dump()
@@ -223,7 +224,28 @@ def apply_guardrails(v: ModelVerdict, valid_evidence_ids: set[str], *, injection
         out["information_gaps"] = ([f"Not explained by the verdict: {s[:250]}" for s in strong_signs[:2]] +
                                    out["information_gaps"])[:6]
 
-    # 10. Escalation is derived, not trusted.
+    # 10. A critical attack sign (strong_signs.critical_from_alert) is an attack whatever the story.
+    if critical_signs:
+        if out["verdict"] != "True Positive":
+            notes.append(f"critical attack sign -> True Positive: {'; '.join(critical_signs[:2])}")
+            out["verdict"] = "True Positive"
+            out["summary"] = (f"Automatic check: {critical_signs[0][:300]}. " + out["summary"])[:600]
+            out["confidence"] = max(out["confidence"], 90)
+        if out["severity"] not in ("Critical", "High"):
+            notes.append(f"critical attack sign -> severity High (was {out['severity']})")
+            out["severity"] = "High"
+        if not any(a["priority"] == "immediate" for a in out["recommended_actions"]):
+            out["recommended_actions"] = ([{"action": "Look for unknown script files (.aspx, .ashx, .asmx, .jsp, "
+                                            ".php) in the web server's folders and isolate the server until it "
+                                            "is checked.", "priority": "immediate"}]
+                                          + out["recommended_actions"])[:6]
+
+    # 11. Informational means "benign, for the record": never for an alert a person must look at.
+    if out["severity"] == "Informational" and out["verdict"] not in CLOSING:
+        out["severity"] = "Medium" if out["verdict"] == "True Positive" or strong_signs else "Low"
+        notes.append(f"severity Informational is only for closed alerts -> {out['severity']}")
+
+    # 12. Escalation is derived, not trusted.
     out["should_escalate"] = (out["verdict"] in ("True Positive", "Needs Human Review")
                               or out["severity"] in ("Critical", "High") and out["verdict"] != "False Positive")
     return out, notes

@@ -11,6 +11,7 @@ import logging
 from datetime import datetime, timezone
 
 import licensing
+import strong_signs
 
 log = logging.getLogger("suppress")
 PROTECTED_TACTICS = {"Credential Access", "Lateral Movement", "Impact", "Exfiltration"}
@@ -47,6 +48,10 @@ def blocked(ctx: dict) -> str | None:
         return f"high-impact tactic ({', '.join(sorted(tactics & PROTECTED_TACTICS))})"
     if ctx.get("injection_markers"):
         return "the alert contains text that tries to instruct the model"
+    if strong_signs.critical_from_alert(ctx.get("fields_text") or ""):
+        return "critical attack sign"
+    if strong_signs.attack_like_command(ctx.get("fields_text") or ""):
+        return "a command that looks like an attacker's"
     return None
 
 

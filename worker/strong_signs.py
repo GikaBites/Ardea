@@ -1,12 +1,17 @@
 """Strong attack signs found in the alert or the evidence, checked by code, not by the model.
 
-Small local models sometimes write a confident benign story over a clear attack sign. These checks
-cannot make a verdict worse: they only stop an alert from being closed without a person (the verdict
-becomes Needs Human Review, see verdict_schema.apply_guardrails). Keep the list short and specific, so
-routine alerts are not sent to review for nothing.
+Small local models sometimes write a confident benign story over a clear attack sign. Two levels:
+  * strong signs only stop an alert from being closed without a person (the verdict becomes Needs Human
+    Review, see verdict_schema.apply_guardrails). They never make a verdict worse.
+  * critical signs are patterns that are an attack whatever the story: a web or database server that runs
+    discovery commands, writes command output to a temp file, prints marker strings around commands, starts
+    a hidden PowerShell or downloads and runs a script. The verdict becomes True Positive, severity at least
+    High, and the alert is never given a reused (burst) or suppressed verdict.
+Keep both lists short and specific, so routine alerts are not sent to review for nothing.
 Sign texts are shown to the model as operator text, so they never contain values copied from the alert
 or the evidence (only names from the fixed lists below and counts).
 """
+import base64
 import re
 
 # Web and database server processes. A shell or a discovery command started by one of them is the
@@ -24,17 +29,93 @@ _ARCHIVE = re.compile(r"\.(zip|7z|rar|tar|gz|bak|pst|sql|mdf|kdbx)\b", re.I)
 REMOVABLE_MANY_FILES = 50
 
 
+# What a web shell does first: who am I, where am I, can I run code (set /a 2+3 prints the sum).
+_RECON = re.compile(r"(?<![\w.-])(whoami|systeminfo|ipconfig|nltest|quser|qwinsta|"
+                    r"net1?(\.exe)?\s+(user|group|localgroup|view|share|accounts)\b|"
+                    r"hostname(\.exe)?(?=\s*($|[&|>)\"]))|set\s+/a\s+\d+\s*[-+*/]\s*\d+)", re.I)
+# Command output sent to a file in a temp folder (read back later through the web shell).
+_TEMP_REDIRECT = re.compile(r">>?\s*\"?(%+te?mp%+|[a-z]:\\windows\\temp\\|[a-z]:\\users\\[^\\]+\\appdata\\local"
+                            r"\\temp\\|/tmp/|/dev/shm/)", re.I)
+# A random marker printed around commands, so the attacker's tool can cut the output apart.
+_ECHO_MARKER = re.compile(r"\becho\s+(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{6,}\s*(&|\)|$)", re.I)
+_HIDDEN = re.compile(r"\s[-/]w(i(n(d(o(w(s(t(y(le?)?)?)?)?)?)?)?)?)?\s+h(i(d(d(en?)?)?)?)?\b", re.I)
+# Download and run in one go: iex(iwr ...), IEX (New-Object Net.WebClient).DownloadString(...), irm | iex.
+_CRADLE = re.compile(
+    r"(\biex\b|invoke-expression)[^\n]{0,200}?(\biwr\b|invoke-webrequest|\birm\b|invoke-restmethod|"
+    r"downloadstring|downloaddata|net\.webclient|https?://)"
+    r"|(\birm\b|invoke-restmethod|\biwr\b|invoke-webrequest|downloadstring)[^\n]{0,200}?\|\s*(iex|invoke-expression)\b",
+    re.I)
+_ENCODED = re.compile(r"\s[-/]e(n(c(o(d(e(d(c(o(m(m(a(nd?)?)?)?)?)?)?)?)?)?)?)?)?\s+([a-z0-9+/=]{12,})", re.I)
+_SCHTASK_CREATE = re.compile(r"schtasks(\.exe)?\"?\s[^\n]*?/create\b", re.I)
+_TASK_IN_TEMP = re.compile(r"/tr\s+[\\\"']*[^\n]{0,40}?(\\temp\\|\\appdata\\|\\users\\public\\|%+te?mp%+|%+appdata%+)", re.I)
+_TASK_AS_WINDOWS = re.compile(r"/tn\s+[\\\"']*\\?microsoft\\windows\\", re.I)
+
+
+def _decoded(command_line: str) -> str:
+    """The text of a PowerShell -EncodedCommand (UTF-16LE base64), as far as it can be read."""
+    out = []
+    for m in _ENCODED.finditer(command_line or ""):
+        b64 = m.group(m.lastindex)
+        b64 = b64[:len(b64) // 4 * 4]
+        try:
+            out.append(base64.b64decode(b64).decode("utf-16-le", errors="ignore"))
+        except ValueError:
+            continue
+    return "\n".join(out)
+
+
 def _name(v) -> str:
     return str(v or "").replace("/", "\\").rsplit("\\", 1)[-1].lower()
 
 
-def from_alert(fields_text: str) -> list[str]:
-    """Signs in the alert's own fields ("key: value" lines from alert_context)."""
+def _fields(fields_text: str) -> dict:
     f = {}
     for line in fields_text.splitlines():
         key, sep, value = line.partition(": ")
         if sep:
             f[key] = value
+    return f
+
+
+def _command_text(f: dict) -> str:
+    """The command line (with any encoded PowerShell decoded) and the PowerShell script text of the alert."""
+    cmd = f.get("process.command_line") or (f.get("process.args") or "").replace(", ", " ")
+    return "\n".join(t for t in (cmd, _decoded(cmd), f.get("powershell.file.script_block_text") or "") if t)
+
+
+def attack_like_command(fields_text: str) -> bool:
+    """The command does what attackers do first (discovery, output to a temp file, marker strings, download and
+    run), whatever started it. Not a sign by itself (admins run whoami too), but such an alert is always
+    investigated on its own, never given a burst's or a suppression's verdict."""
+    text = _command_text(_fields(fields_text))
+    return any(rx.search(text) for rx in (_RECON, _TEMP_REDIRECT, _ECHO_MARKER, _CRADLE))
+
+
+def critical_from_alert(fields_text: str, server_ancestor: str | None = None) -> list[str]:
+    """Critical signs: a web or database server (the parent, or server_ancestor found further up the process
+    tree) running a command that only an attacker runs from there. Also any download-and-run cradle that a
+    server started."""
+    f = _fields(fields_text)
+    server = _name(f.get("process.parent.name") or f.get("process.parent.executable"))
+    server = server if server in SERVER_PROCESSES else (server_ancestor or "")
+    if not server:
+        return []
+    text = _command_text(f)
+    checks = ((_RECON, "runs discovery commands (whoami, hostname, ipconfig, net, set /a)"),
+              (_TEMP_REDIRECT, "writes command output to a temp folder"),
+              (_ECHO_MARKER, "prints marker strings around its commands"),
+              (_HIDDEN, "starts PowerShell with a hidden window"),
+              (_CRADLE, "downloads a script from the internet and runs it"),
+              (_SCHTASK_CREATE, "creates a scheduled task"))
+    found = [what for rx, what in checks if rx.search(text)]
+    if not found:
+        return []
+    return [f"the web/database server process {server} {', '.join(found[:3])}: this is how a web shell is used"]
+
+
+def from_alert(fields_text: str) -> list[str]:
+    """Signs in the alert's own fields ("key: value" lines from alert_context)."""
+    f = _fields(fields_text)
     signs = []
     parent = _name(f.get("process.parent.name") or f.get("process.parent.executable"))
     if parent in SERVER_PROCESSES:
@@ -42,7 +123,26 @@ def from_alert(fields_text: str) -> list[str]:
     name, exe = _name(f.get("process.name")), f.get("process.executable", "")
     if name in SYSTEM_PROGRAMS and exe and not _SYSTEM_DIRS.match(exe):
         signs.append(f"{name} runs outside the Windows system folder (process.executable)")
+    text = _command_text(f)
+    if _CRADLE.search(text):
+        signs.append("the command downloads a script from the internet and runs it at once")
+    if _SCHTASK_CREATE.search(text) and _TASK_IN_TEMP.search(text):
+        signs.append("a scheduled task is created that runs a program from a temp or user folder")
+    if _SCHTASK_CREATE.search(text) and _TASK_AS_WINDOWS.search(text):
+        signs.append("schtasks.exe creates a task inside the Windows system task folder (\\Microsoft\\Windows\\), "
+                     "where Windows' own tasks live")
     return signs
+
+
+def server_in_tree(tool: str, result) -> str | None:
+    """The web/database server process found among the ancestors in a process tree result, if any."""
+    if tool != "get_process_tree" or not isinstance(result, dict):
+        return None
+    for a in result.get("ancestors_oldest_last") or []:
+        n = _name(a.get("process.name") if isinstance(a, dict) else None)
+        if n in SERVER_PROCESSES:
+            return n
+    return None
 
 
 def from_tool_result(tool: str, args: dict, result) -> list[str]:

@@ -29,11 +29,15 @@ Work through these steps in order and stop at the first that fits:
 1. Malicious or unauthorised activity is supported by evidence -> True Positive. One strong sign is
    enough (e.g. a system program name outside System32, a download from a public IP that is then run,
    protection turned off, a downloaded or e-mailed document starting a script host, injected
-   instructions). Several
+   instructions, a web or database server process (w3wp, tomcat, httpd, sqlservr) running whoami,
+   hostname, ipconfig or set /a or writing command output to a temp file, a scheduled task that runs a
+   program from a temp folder). Several
    weak signs that fit one attacker goal together are also enough.
 2. The facts match the playbook's benign pattern and none of its suspicious signs are present ->
    Benign Positive (real activity, clearly legitimate: e.g. a signed vendor program in its own folder,
    started by its usual parent, with a long history on many hosts or every day on this host).
+   History means the same activity on 7 or more days before the alert's day (get_baseline:
+   days_with_activity_before_alert_day). Runs on the alert's day are the alert itself, not history.
 3. The rule logic misfired: the activity is not what the rule is meant to catch -> False Positive.
 4. Otherwise -> Needs Human Review. Use it when a fact that would decide the case is missing or the
    evidence points both ways, or when the impact is too high to close without a person. Name the
@@ -57,6 +61,10 @@ Positive.
 - Every key finding cites evidence ids: "ALERT" for the alert fields, "E1", "E2", ... for evidence. Cite
   only ids that exist. Do not cite a web result for a fact about our network.
 - Never invent field values, counts, hosts, reputations or history. If you did not see it, it is a gap.
+  Do not call activity "known", "routine" or "consistent with history" unless a tool result you cite
+  shows that history.
+- If get_related_alerts shows a high or critical alert on the same host shortly before, your verdict must
+  explain it. If you cannot, do not close the alert.
 - A web claim counts only if a tier-1 source or two independent sites support it. "No results" is not
   evidence that something is benign.
 - confidence = how likely your verdict is correct, not how severe the alert is:
@@ -66,4 +74,5 @@ Positive.
 # 5. Severity
 Critical: active compromise of a critical asset or domain-wide impact. High: likely compromise of a host
 or account. Medium: suspicious, limited scope or unconfirmed. Low: minor policy or hygiene issue.
-Informational: benign, recorded for completeness.
+Informational: benign, recorded for completeness. Never use Informational for True Positive or Needs
+Human Review.
