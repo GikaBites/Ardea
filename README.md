@@ -98,6 +98,8 @@ triaged.
 | [Reports and insights](#reports-and-insights): management report (print / PDF), weekly trends, scheduled report e-mails | | ✓ | ✓ |
 | [Ask about this alert](#ask-about-this-alert): follow-up questions answered from the evidence, with new read-only queries and citations | | ✓ | ✓ |
 | [Rule-tuning advisor](#rule-tuning-advisor): ready-to-paste Elastic exceptions for patterns that are always harmless | | ✓ | ✓ |
+| [Isolated machines](#isolating-machines) page: machines isolated with Elastic Defend (also outside Ardea), release or isolate one by hand | ✓ | ✓ | ✓ |
+| [Isolation rules](#isolating-machines): isolate a machine by itself when chosen alerts arrive, by rule, severity, verdict and machine name | | ✓ | ✓ |
 | [Suppressions](#suppressions): patterns your analysts keep closing are closed without an investigation, with a reason and an expiry | | ✓ | ✓ |
 | [Integrations](#integrations): Slack, Microsoft Teams, webhook, Jira, TheHive, plus e-mail and ntfy | | ✓ | ✓ |
 | [Playbook pack](#playbook-pack): ready-made playbooks for 30 noisy Elastic prebuilt rules, updated monthly | | ✓ | ✓ |
@@ -439,7 +441,7 @@ Changes apply within about 30 seconds, without a restart.
 | Section | What you set there |
 |---|---|
 | 1 Licence | Your Pro or MSP licence key, or an offline licence file. Skip it for the free edition |
-| 2 SIEMs (Elastic) | Each Elastic cluster in three steps: name, address, the two read-only API keys of step 2. MSP: per-customer facts, alert copies, reports and settings templates |
+| 2 SIEMs (Elastic) | Each Elastic cluster in three steps: name, address, the two read-only API keys of step 2. MSP: per-customer facts, alert copies, reports and settings templates. Optional: [isolating machines](#isolating-machines) |
 | 3 AI model | Where Ollama runs and the model name. **Test the connection** lists the installed models |
 | 4 Alerts to your team | What to tell the team, and how: switch on e-mail, phone push (ntfy), Slack, Teams, webhook, Jira or TheHive, each with its own test button (Pro) |
 | How alerts are handled | When Ardea may close an alert by itself, the double check, rules to ignore |
@@ -769,6 +771,37 @@ summary *Closed by suppression #n … (created by …, expires …)*, and sends 
 credential access, lateral movement, impact or exfiltration tactics, or with text that tries to instruct the
 model, are always investigated. The page shows how many alerts each suppression closed and when it last did;
 **Revoke** ends one immediately. Creating and revoking are recorded in the audit log.
+
+---
+
+## Isolating machines
+
+Ardea can cut a machine off the network with Elastic Defend's host isolation. Isolated machines can still talk
+to Elastic, so you can investigate and release them. This is the only thing Ardea can change, and only if you
+add a key for it: without one, Ardea stays read-only.
+
+**Set it up** under **Settings → SIEMs → Isolate machines**:
+
+1. **Where your machines are managed.** Add the Kibana where Fleet and the Elastic Defend integration run. It
+   can be one of your SIEMs, or a cluster that is not a SIEM in Ardea at all: for example agents enrolled in an
+   Elastic Cloud cluster whose logs go to a self-hosted SIEM. Tick the SIEMs whose machines it manages. The page
+   shows how to create the key: a Kibana role with **Endpoint List: Read**, **Host Isolation: All** and
+   **Response Actions History: Read**, a user with that role, and an API key made by that user. Click **Test**.
+2. **Isolation rules** (Pro and MSP). Each rule says when a machine is isolated: as soon as an alert arrives
+   (for example ransomware alerts), or after Ardea's verdict (for example True Positive, at least 80% sure). It
+   can be limited by Elastic rule name, the rule's severity, machine names and SIEMs.
+
+Safety, in code: rules start in **practice mode** (they only write down which machines they would isolate);
+machines on the **never isolate** list (domain controllers, important servers) are skipped; at most **3 machines
+per hour** are isolated by rules (adjustable), the rest are skipped and the team is told; a rule only looks at
+alerts collected after it was saved, and never at an alert older than 24 hours.
+
+**The Isolated machines page** (every edition) lists every isolated machine, including ones isolated directly
+in Elastic, who isolated it and why, with a **Release** button (analysts and admins) and the history. You can
+also isolate a machine by hand there. The list is read from Elastic every 5 minutes, or at once with
+**Refresh from Elastic**. Every isolate and release is written to the comment of the Elastic response action and
+to Ardea's audit log.
+
 
 ---
 

@@ -204,6 +204,8 @@ ALTER TABLE alerts ADD COLUMN IF NOT EXISTS parent_executable TEXT;
 ALTER TABLE alerts ADD COLUMN IF NOT EXISTS elastic_id TEXT;
 ALTER TABLE alerts ADD COLUMN IF NOT EXISTS priority INT NOT NULL DEFAULT 50;
 ALTER TABLE alerts ADD COLUMN IF NOT EXISTS rule_uuid TEXT;
+ALTER TABLE alerts ADD COLUMN IF NOT EXISTS severity TEXT;
+ALTER TABLE alerts ADD COLUMN IF NOT EXISTS agent_id TEXT;
 CREATE INDEX IF NOT EXISTS alerts_siem_idx ON alerts (siem, elastic_id);
 CREATE TABLE IF NOT EXISTS siems (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, kibana_url TEXT, position INT NOT NULL DEFAULT 0,
@@ -320,8 +322,9 @@ def process_hit(cur, siem, hit: dict, ignored: dict, legacy: bool = False) -> st
     cur.execute("""
         INSERT INTO alerts (alert_id, timestamp, first_seen, alert_hash, status,
                             rule_id, rule_name, host_name, user_name, incident_key, siem, elastic_id,
-                            process_name, process_executable, parent_executable, priority, rule_uuid)
-        VALUES (%s, %s, %s, %s, 'new', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            process_name, process_executable, parent_executable, priority, rule_uuid,
+                            severity, agent_id)
+        VALUES (%s, %s, %s, %s, 'new', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (alert_id) DO NOTHING""",
         (alert_id, ts, ts, key,
          _get(src, "kibana.alert.rule.rule_id"), rule_name,
@@ -330,7 +333,9 @@ def process_hit(cur, siem, hit: dict, ignored: dict, legacy: bool = False) -> st
          incident_key(src, ts, siem.id), siem.id, elastic_id,
          _short(_first(_get(src, "process.name"))), _short(_first(_get(src, "process.executable"))),
          _short(_first(_get(src, "process.parent.executable"))), priority(src),
-         _short(_get(src, "kibana.alert.rule.uuid"), 100)))
+         _short(_get(src, "kibana.alert.rule.uuid"), 100),
+         _short(str(_first(_get(src, "kibana.alert.severity")) or "").lower() or None, 20),
+         _short(_first(_get(src, "agent.id")), 100)))
     return "queued"
 
 

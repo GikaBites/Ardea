@@ -30,6 +30,7 @@ FEATURES = {                     # same map as worker/licensing.py
     "incident_export": "pro",        # incident export (ZIP) and print view
     "ask": "pro",                    # ask a follow-up question about an alert
     "suppressions": "pro",           # suppressions suggested from analyst feedback
+    "isolation": "pro",              # isolation rules: isolate machines on chosen alerts (the page is free)
     "multi_siem": "msp",
     "branding": "msp",
     "customer_reports": "msp",       # per-SIEM scheduled reports
@@ -46,6 +47,7 @@ LABELS = {                       # shown on the Users page; a test checks every 
     "retriage": "Re-triage", "incidents": "Incidents", "source_health": "Silent-source alarm",
     "digest": "Handover digest", "assignments": "Queue and deadlines", "nis2": "NIS2 report drafts",
     "incident_export": "Incident export", "ask": "Ask about an alert", "suppressions": "Suppressions",
+    "isolation": "Isolation rules",
     "multi_siem": "Several SIEMs", "branding": "Own branding", "customer_reports": "Per-customer reports",
     "customer_routing": "Per-customer alert routing", "customer_context": "Per-customer facts and playbooks",
     "usage_export": "Usage export", "host_watch": "Watched hosts", "templates": "Settings templates",

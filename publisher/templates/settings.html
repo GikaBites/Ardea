@@ -379,6 +379,8 @@
 	{% endif %}
 	{% endif %}
 
+	{% if not edit and iso %}{% include "_isolation_settings.html" %}{% endif %}
+
 	{% if leftovers and not edit %}
 	<div class="card shadow-sm mb-3"><div class="card-body">
 		<h2 class="h6 mb-2">Data from SIEMs that are no longer configured</h2>

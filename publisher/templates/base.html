@@ -33,6 +33,7 @@
 				{% if queue_on %}<a class="ar-nav__link {% if request.path.startswith('/queue') %}is-active{% endif %}" href="/queue">Queue</a>{% endif %}
 				<a class="ar-nav__link {% if request.path.startswith('/incidents') %}is-active{% endif %}" href="/incidents">Incidents</a>
 				<a class="ar-nav__link {% if request.path.startswith('/insights') %}is-active{% endif %}" href="/insights/report">Insights</a>
+				<a class="ar-nav__link {% if request.path.startswith('/isolated') %}is-active{% endif %}" href="/isolated">Isolated</a>
 				{% if g.user.role == "admin" %}
 				<a class="ar-nav__link {% if request.path.startswith('/admin/users') %}is-active{% endif %}" href="{{ url_for('users_page') }}">Users</a>
 				<a class="ar-nav__link {% if request.path.startswith('/admin/settings') %}is-active{% endif %}" href="/admin/settings">Settings</a>

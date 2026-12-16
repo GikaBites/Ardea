@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS alerts (
     last_error      TEXT,
     rule_id         TEXT,
     rule_uuid       TEXT,                              -- the rule's Kibana id (for exception requests)
+    severity        TEXT,                              -- the rule's severity in Elastic (low ... critical)
+    agent_id        TEXT,                              -- the Elastic Agent on the machine (for isolation)
     detail_key      TEXT,                              -- what an alert without a program is about (bursts)
     rule_name       TEXT,
     host_name       TEXT,

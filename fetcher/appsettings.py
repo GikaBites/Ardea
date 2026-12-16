@@ -26,6 +26,7 @@ from dataclasses import dataclass
 GROUPS = [
     ("licence", "Licence"),
     ("siems", "SIEMs (Elastic)"),
+    ("isolation", "Isolate machines"),
     ("ai", "AI model"),
     ("notifications", "Alerts to your team"),
     ("triage", "How alerts are handled"),
@@ -261,6 +262,22 @@ FIELDS = [
           "\"Alerts to your team\".", "off",
           (("off", "Off"),) + tuple((f"{h:02d}:00", f"Every day at {h:02d}:00") for h in range(24)),
           feature="digest"),
+    # Isolate machines (shown on the SIEMs page; the rules themselves are under ISOLATION_RULES_KEY)
+    Field("ISOLATION_MODE", "isolation", "Isolation rules", "choice",
+          "Practice first: Ardea writes down which machines it would isolate, but isolates nothing. Switch to "
+          "\"On\" when the list looks right.", "practice",
+          (("off", "Off"), ("practice", "Practice: only show what would be isolated"), ("on", "On: isolate machines")),
+          feature="isolation"),
+    Field("ISOLATION_PROTECTED_HOSTS", "isolation", "Never isolate these machines", "lines",
+          "One name per line. * matches anything, so dc-* means every machine whose name starts with dc-. Put your "
+          "domain controllers, important servers and this Ardea server here.", feature="isolation",
+          example="dc-*\nsrv-sql-01"),
+    Field("ISOLATION_MAX_PER_HOUR", "isolation", "Isolate at most this many machines per hour", "int",
+          "A safety limit: if a rule matches more machines than this, the rest are not isolated and the team is "
+          "told.", "3", min=1, max=100, feature="isolation"),
+    Field("ISOLATION_NOTIFY", "isolation", "Tell the team when a machine is isolated", "bool",
+          "One message through \"Alerts to your team\" for every machine Ardea isolates or cannot isolate.",
+          "true", feature="isolation"),
     # Backups (the "backup" service reads them straight from the database)
     Field("BACKUP_ENABLED", "backups", "Back up every night", "bool",
           "Saves the whole database and the key that opens your saved passwords into the backups folder next to "
@@ -292,6 +309,12 @@ BRAND_LOGO_KEY = "BRAND_LOGO"             # data: URI of the uploaded logo (publ
 SIEM_SECRETS = ("fetcher_api_key", "worker_api_key")
 SIEM_NOTIFY_SECRETS = ("slack_webhook_url", "teams_webhook_url", "webhook_url", "webhook_secret")
 SIEM_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+FLEETS_KEY = "ISOLATION_FLEETS"           # where Elastic Defend agents are managed (Kibana addresses, no secrets), JSON
+ISOLATION_RULES_KEY = "ISOLATION_RULES"   # which alerts isolate their machine, JSON
+
+
+def fleet_secret_name(fleet_id: str) -> str:
+    return f"FLEET.{fleet_id}.api_key"
 
 
 def siem_secret_name(siem_id: str, key: str) -> str:
@@ -300,7 +323,7 @@ def siem_secret_name(siem_id: str, key: str) -> str:
 
 def secret_bind(name: str, siem_url: str | None = None) -> str:
     """What a secret is bound to: '' for unbound secrets."""
-    if name.startswith("SIEM."):
+    if name.startswith(("SIEM.", "FLEET.")):
         return siem_url or ""
     f = BY_NAME.get(name)
     return f.bind if f else ""
@@ -387,6 +410,29 @@ CREATE TABLE IF NOT EXISTS service_activity (    -- what the worker and the fetc
     service TEXT PRIMARY KEY, state TEXT NOT NULL, detail TEXT, alert_id TEXT, siem TEXT,
     max_steps INT, info JSONB, next_at TIMESTAMPTZ,
     started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS isolation_hosts (        -- machines each Fleet connection knows (the worker refreshes it)
+    fleet TEXT NOT NULL, agent_id TEXT NOT NULL, other_id TEXT, host_name TEXT, os TEXT, ip TEXT, status TEXT,
+    isolated BOOLEAN NOT NULL DEFAULT FALSE, last_checkin TIMESTAMPTZ, seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (fleet, agent_id)
+);
+CREATE TABLE IF NOT EXISTS isolation_sync (         -- when each Fleet connection was last read, and a refresh request
+    fleet TEXT PRIMARY KEY, synced_at TIMESTAMPTZ, ok BOOLEAN, detail TEXT, hosts INT, requested_at TIMESTAMPTZ
+);
+CREATE TABLE IF NOT EXISTS isolation_actions (      -- every isolate and release, by a rule or by a person
+    id BIGSERIAL PRIMARY KEY, fleet TEXT, agent_id TEXT, host_name TEXT, siem TEXT,
+    action TEXT NOT NULL,                       -- isolate | release
+    source TEXT NOT NULL,                       -- rule | person
+    rule_name TEXT, alert_id TEXT, comment TEXT, requested_by TEXT,
+    status TEXT NOT NULL DEFAULT 'queued',      -- queued | sent | done | failed | practice | skipped
+    detail TEXT, elastic_action_id TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), finished_at TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS isolation_actions_rule_once ON isolation_actions (alert_id, rule_name)
+    WHERE source = 'rule';
+CREATE INDEX IF NOT EXISTS isolation_actions_status_idx ON isolation_actions (status, id);
+CREATE TABLE IF NOT EXISTS isolation_checked (      -- alerts the isolation rules already looked at
+    alert_id TEXT NOT NULL, stage TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (alert_id, stage)
 );
 CREATE TABLE IF NOT EXISTS settings_tests (
     id BIGSERIAL PRIMARY KEY, kind TEXT NOT NULL, requested_by TEXT,
@@ -526,6 +572,12 @@ def refresh(conn, private_key=None, force: bool = False) -> bool:
             siem_urls[str(s.get("id"))] = str(s.get("url") or "").rstrip("/")
     except (ValueError, TypeError, AttributeError):
         problems[SIEMS_KEY] = "the SIEM list is not valid"
+    fleet_urls = {}
+    try:
+        for fl in json.loads(plain.get(FLEETS_KEY) or "[]"):
+            fleet_urls[str(fl.get("id"))] = str(fl.get("kibana_url") or "").rstrip("/")
+    except (ValueError, TypeError, AttributeError):
+        problems[FLEETS_KEY] = "the Fleet list is not valid"
     kid = public_b64(private_key)[1] if private_key else None
     for name, r in rows.items():
         if not r["secret"]:
@@ -537,6 +589,8 @@ def refresh(conn, private_key=None, force: bool = False) -> bool:
             continue
         if name.startswith("SIEM."):
             bound = siem_urls.get(name.split(".")[1], "")
+        elif name.startswith("FLEET."):
+            bound = fleet_urls.get(name.split(".")[1], "")
         else:
             bind = secret_bind(name)
             bound = (from_env(bind) or _clean(plain.get(bind)) or BY_NAME[bind].default) if bind else ""
@@ -592,6 +646,41 @@ def siems_data() -> dict | None:
             s["ca_cert"] = str(p)
         out.append(s)
     return {"siems": out}
+
+
+def fleets_data() -> list[dict]:
+    """Where Elastic Defend agents are managed (Settings page), with each API key filled in and the CA
+    certificate written to a file. [] if none."""
+    try:
+        items = json.loads(OVERLAY.get(FLEETS_KEY) or "[]")
+    except ValueError:
+        return []
+    out = []
+    for fl in items if isinstance(items, list) else []:
+        if not isinstance(fl, dict) or not SIEM_ID_RE.match(str(fl.get("id", ""))):
+            continue
+        fl = dict(fl)
+        fid = fl["id"]
+        fl["api_key"] = OVERLAY.get(fleet_secret_name(fid), "")
+        pem = str(fl.pop("ca_pem", "") or "")
+        fl["ca_cert"] = ""
+        if pem.strip():
+            _CA_DIR.mkdir(parents=True, exist_ok=True)
+            p = _CA_DIR / f"fleet-{fid}.pem"
+            if not p.is_file() or p.read_text() != pem:
+                p.write_text(pem)
+            fl["ca_cert"] = str(p)
+        out.append(fl)
+    return out
+
+
+def isolation_rules() -> list[dict]:
+    """The isolation rules from the Settings page. [] if none or not valid."""
+    try:
+        items = json.loads(OVERLAY.get(ISOLATION_RULES_KEY) or "[]")
+    except ValueError:
+        return []
+    return [r for r in items if isinstance(r, dict)] if isinstance(items, list) else []
 
 
 def report(conn, service: str, extra_env: dict | None = None):

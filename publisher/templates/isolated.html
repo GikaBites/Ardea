@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Isolated machines · {{ product_name }}{% endblock %}
+{% set status_names = {"queued": "Waiting to be sent", "sending": "Being sent", "sent": "Sent, waiting for the machine", "done": "Done", "failed": "Failed", "practice": "Practice only: not isolated", "skipped": "Not isolated"} %}
+{% macro who(a) -%}
+{%- if a.source == "rule" %}Rule "{{ a.rule_name }}"{% elif a.source == "person" %}{{ a.requested_by }} in {{ product_name }}{% else %}In Elastic, outside {{ product_name }}{% endif -%}
+{%- endmacro %}
+{% block body %}
+<main class="insights incidents">
+	<div class="ins-head">
+		<div>
+			<h1 class="ins-title">Isolated machines</h1>
+			<p class="ins-muted mb-0">Machines cut off the network by Elastic Defend. They can still talk to Elastic, so you can investigate them. Release a machine once it is safe.</p>
+		</div>
+		{% if fleets %}
+		<form method="post" action="/isolated/refresh" class="ins-controls">
+			<input type="hidden" name="csrf_token" value="{{ g.user.csrf_token }}" />
+			<button class="btn btn-outline-light btn-sm">Refresh from Elastic</button>
+		</form>
+		{% endif %}
+	</div>
+
+	{% if error %}<div class="alert alert-danger py-2" role="alert">{{ error }}</div>{% endif %}
+	{% if done == "release" %}<div class="alert alert-success py-2">Release requested. It is sent to Elastic within a few seconds; the machine is back on the network once it confirms.</div>
+	{% elif done == "isolate" %}<div class="alert alert-success py-2">Isolation requested. It is sent to Elastic within a few seconds.</div>
+	{% elif done == "refresh" %}<div class="alert alert-success py-2">Ardea reads the list from Elastic again within a few seconds. Reload this page in a moment.</div>{% endif %}
+
+	{% if not fleets %}
+	<section class="ins-block">
+		<p class="mb-0 ins-muted">{% if any_fleets %}You cannot see any of the machines: ask your administrator.{% else %}{{ product_name }} does not know where your Elastic Defend agents are managed yet.{% if g.user.role == "admin" %} Add it under <a href="/admin/settings/siems#isolation">Settings → SIEMs → Isolate machines</a>: it can be one of your SIEMs or another Elastic cluster, such as Elastic Cloud.{% else %} An administrator can set it up under Settings → SIEMs.{% endif %}{% endif %}</p>
+	</section>
+	{% else %}
+
+	<section class="ins-block">
+		<h2>Isolated now ({{ isolated | length }})</h2>
+		{% if isolated %}
+		<div class="ins-table"><table>
+			<thead><tr><th>Machine</th><th>Isolated by</th><th>Since</th><th>Agent</th><th></th></tr></thead>
+			<tbody>
+			{% for h in isolated %}
+			<tr>
+				<td><strong>{{ h.host_name or h.agent_id }}</strong>{% if h.os %}<span class="ins-muted d-block small">{{ h.os }}{% if h.ip %} · {{ h.ip }}{% endif %}</span>{% endif %}{% if fleets | length > 1 %}<span class="ins-muted d-block small">{{ fleet_names[h.fleet] }}</span>{% endif %}</td>
+				<td>{% if h.source %}{{ who(h) }}{% if h.alert_id %}<span class="d-block small"><a href="/?q={{ h.alert_id | urlencode }}">The alert</a></span>{% endif %}{% else %}In Elastic, outside {{ product_name }}{% endif %}</td>
+				<td class="ins-nowrap">{{ h.isolated_at | localtime if h.isolated_at else "–" }}</td>
+				<td class="small">{{ h.status or "?" }}{% if h.last_checkin %}<span class="ins-muted d-block">seen {{ h.last_checkin | localtime }}</span>{% endif %}</td>
+				<td class="text-end">
+					{% if h.release_status %}<span class="ins-muted small">Release on its way ({{ h.released_by }})</span>
+					{% elif can_act %}
+					<form method="post" action="/isolated/release" class="d-flex gap-1 justify-content-end">
+						<input type="hidden" name="csrf_token" value="{{ g.user.csrf_token }}" />
+						<input type="hidden" name="fleet" value="{{ h.fleet }}" /><input type="hidden" name="agent_id" value="{{ h.agent_id }}" />
+						<input class="form-control form-control-sm" name="comment" maxlength="300" placeholder="Why (optional)" aria-label="Why you release {{ h.host_name }}" />
+						<button class="btn btn-primary btn-sm">Release</button>
+					</form>
+					{% endif %}
+				</td>
+			</tr>
+			{% endfor %}
+			</tbody>
+		</table></div>
+		{% else %}
+		<p class="mb-0 ins-muted">No machine is isolated right now.</p>
+		{% endif %}
+		{% if pending %}
+		<h2 class="mt-2">On their way</h2>
+		<ul class="mb-0">{% for a in pending %}<li>{{ a.host_name or a.agent_id }}: {{ status_names.get(a.status, a.status) }} · {{ who(a) }} · {{ a.created_at | localtime }}</li>{% endfor %}</ul>
+		{% endif %}
+		<p class="mb-0 ins-muted small">{% for f in fleets %}{% set s = sync.get(f.id) %}{{ f.name }}: {% if s and s.ok %}list read {{ s.synced_at | localtime }}{% elif s and s.synced_at %}<span class="set-problem">{{ s.detail }}</span>{% else %}not read yet{% endif %}{{ " · " if not loop.last }}{% endfor %}. The list is read again every 5 minutes.</p>
+	</section>
+
+	{% if can_act %}
+	<details class="ins-block">
+		<summary>Isolate a machine by hand</summary>
+		<form method="post" action="/isolated/isolate" class="d-flex flex-wrap gap-2 align-items-end">
+			<input type="hidden" name="csrf_token" value="{{ g.user.csrf_token }}" />
+			<div><label class="small ins-muted" for="iso-host">Machine name</label>
+				<input class="form-control form-control-sm" id="iso-host" name="host" list="iso-machines" required autocomplete="off" spellcheck="false" />
+				<datalist id="iso-machines">{% for m in machines %}<option value="{{ m.host_name or m.agent_id }}"></option>{% endfor %}</datalist></div>
+			<div class="flex-grow-1"><label class="small ins-muted" for="iso-why">Why</label>
+				<input class="form-control form-control-sm" id="iso-why" name="comment" maxlength="300" required placeholder="Ransomware alert, waiting for IT" /></div>
+			<button class="btn btn-outline-danger btn-sm">Isolate</button>
+		</form>
+		<p class="mb-0 ins-muted small">The machine loses its network at once, except for Elastic. Only machines with Elastic Defend can be isolated.</p>
+	</details>
+	{% endif %}
+
+	{% if not can_rules %}
+	<section class="ins-block">
+		<p class="mb-0 ins-muted"><strong>Isolate machines automatically</strong> ({{ "Pro and MSP" }}): choose which alerts isolate their machine by themselves, by Elastic rule, severity, {{ product_name }}'s verdict and machine name. With a safety limit per hour, a list of machines never to isolate, and a practice mode. <a href="https://ardeasecurity.com/#pricing" target="_blank" rel="noopener">See the editions</a></p>
+	</section>
+	{% endif %}
+	{% endif %}
+
+	{% if history %}
+	<section class="ins-block">
+		<h2>History</h2>
+		<div class="ins-table"><table>
+			<thead><tr><th>When</th><th>Machine</th><th>What</th><th>By</th><th>Result</th></tr></thead>
+			<tbody>
+			{% for a in history %}
+			<tr>
+				<td class="ins-nowrap">{{ a.created_at | localtime }}</td>
+				<td>{{ a.host_name or a.agent_id or "?" }}</td>
+				<td>{{ "Isolate" if a.action == "isolate" else "Release" }}{% if a.comment and a.source == "person" %}<span class="ins-muted d-block small">{{ a.comment }}</span>{% endif %}</td>
+				<td>{{ who(a) }}{% if a.alert_id %}<span class="d-block small"><a href="/?q={{ a.alert_id | urlencode }}">The alert</a></span>{% endif %}</td>
+				<td class="small">{{ status_names.get(a.status, a.status) }}{% if a.detail and a.status in ("failed", "skipped", "practice", "done") %}<span class="ins-muted d-block">{{ a.detail }}</span>{% endif %}</td>
+			</tr>
+			{% endfor %}
+			</tbody>
+		</table></div>
+	</section>
+	{% endif %}
+</main>
+{% endblock %}

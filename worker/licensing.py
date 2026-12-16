@@ -59,6 +59,7 @@ FEATURES = {                     # feature -> lowest edition that has it
     "incident_export": "pro",        # incident export (ZIP) and print view
     "ask": "pro",                    # ask a follow-up question about an alert
     "suppressions": "pro",           # suppressions suggested from analyst feedback
+    "isolation": "pro",              # isolation rules: isolate machines on chosen alerts (the page is free)
     "multi_siem": "msp",
     "branding": "msp",
     "customer_reports": "msp",       # per-SIEM scheduled reports

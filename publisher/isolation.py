@@ -1,0 +1,157 @@
+"""The Isolated machines page: every machine Elastic Defend has isolated (by an Ardea rule, by a person in Ardea,
+or directly in Elastic), with a Release button, and a history of isolations. Every edition.
+
+The publisher cannot open the Kibana API keys, so it never talks to Elastic: it shows the list the worker read
+(isolation_hosts) and queues isolate / release requests (isolation_actions) that the worker sends.
+"""
+import json
+import re
+
+from flask import Blueprint, abort, g, redirect, render_template, request
+
+import appsettings as A
+import auth
+import editions
+from db import get_connection
+
+bp = Blueprint("isolation", __name__)
+CTRL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+ACTIVE = ("queued", "sending", "sent")
+_schema = {"ok": False}
+
+
+def _connect():
+    conn = get_connection()
+    if not _schema["ok"]:
+        with conn.transaction():
+            A.ensure_schema(conn.execute)
+        _schema["ok"] = True
+    return conn
+
+
+def _fleets(conn) -> list[dict]:
+    row = conn.execute("SELECT value FROM app_settings WHERE name = %s AND NOT secret", (A.FLEETS_KEY,)).fetchone()
+    try:
+        items = json.loads(row["value"]) if row else []
+    except ValueError:
+        items = []
+    return [f for f in items if isinstance(f, dict) and A.SIEM_ID_RE.match(str(f.get("id", "")))]
+
+
+def visible_fleets(user, fleets) -> list[dict]:
+    """A user limited to some SIEMs sees a Fleet connection only if every SIEM it manages is theirs: a Fleet
+    shared by several customers would otherwise show one customer the other's machines."""
+    if user["role"] == "admin" or user.get("siem_access") is None:
+        return fleets
+    return [f for f in fleets if f.get("siems") and all(auth.can_see_siem(user, s) for s in f["siems"])]
+
+
+def _can_act() -> bool:
+    return g.user["role"] in auth.FEEDBACK_ROLES
+
+
+def _comment(form) -> str:
+    text = (form.get("comment") or "").strip()[:300]
+    return CTRL_RE.sub(" ", text)
+
+
+def page_data(conn, user) -> dict:
+    fleets = _fleets(conn)
+    visible = visible_fleets(user, fleets)
+    ids = [f["id"] for f in visible]
+    names = {f["id"]: f.get("name") or f["id"] for f in fleets}
+    isolated = conn.execute("""
+        SELECT h.*, a.source, a.rule_name, a.requested_by, a.alert_id, a.created_at AS isolated_at,
+               r.status AS release_status, r.requested_by AS released_by
+        FROM isolation_hosts h
+        LEFT JOIN LATERAL (SELECT * FROM isolation_actions x WHERE x.fleet = h.fleet AND x.agent_id = h.agent_id
+                           AND x.action = 'isolate' AND x.status IN ('sent', 'done')
+                           ORDER BY x.id DESC LIMIT 1) a ON TRUE
+        LEFT JOIN LATERAL (SELECT * FROM isolation_actions y WHERE y.fleet = h.fleet AND y.agent_id = h.agent_id
+                           AND y.action = 'release' AND y.status IN ('queued', 'sending', 'sent')
+                           ORDER BY y.id DESC LIMIT 1) r ON TRUE
+        WHERE h.fleet = ANY(%s) AND h.isolated
+        ORDER BY a.created_at DESC NULLS LAST, h.host_name""", (ids,)).fetchall()
+    shown = {(r["fleet"], r["agent_id"]) for r in isolated}
+    pending = [r for r in conn.execute("""
+        SELECT * FROM isolation_actions WHERE action = 'isolate' AND status = ANY(%s) AND fleet = ANY(%s)
+        ORDER BY id DESC""", (list(ACTIVE), ids)).fetchall() if (r["fleet"], r["agent_id"]) not in shown]
+    if user["role"] == "admin" or user.get("siem_access") is None:
+        history = conn.execute("SELECT * FROM isolation_actions ORDER BY id DESC LIMIT 100").fetchall()
+    else:
+        history = conn.execute("""SELECT * FROM isolation_actions WHERE fleet = ANY(%s) OR siem = ANY(%s)
+                                  ORDER BY id DESC LIMIT 100""", (ids, list(user["siem_access"]))).fetchall()
+    sync = {r["fleet"]: r for r in conn.execute("SELECT * FROM isolation_sync WHERE fleet = ANY(%s)", (ids,)).fetchall()}
+    machines = conn.execute("""SELECT fleet, agent_id, host_name, isolated FROM isolation_hosts WHERE fleet = ANY(%s)
+                               AND NOT isolated ORDER BY host_name LIMIT 5000""", (ids,)).fetchall()
+    return {"fleets": visible, "fleet_names": names, "isolated": isolated, "pending": pending, "history": history,
+            "sync": sync, "machines": machines, "any_fleets": bool(fleets)}
+
+
+@bp.get("/isolated")
+def isolated_page():
+    with _connect() as conn:
+        data = page_data(conn, g.user)
+    return render_template("isolated.html", **data, can_act=_can_act(), can_rules=editions.has("isolation"),
+                           done=request.args.get("done", "")[:20], error=request.args.get("error", "")[:300])
+
+
+def _machine(conn, fleet_id: str, agent_id: str):
+    fleets = visible_fleets(g.user, _fleets(conn))
+    if not any(f["id"] == fleet_id for f in fleets):
+        abort(404)
+    row = conn.execute("SELECT * FROM isolation_hosts WHERE fleet = %s AND agent_id = %s",
+                       (fleet_id, agent_id)).fetchone()
+    if row is None:
+        abort(404)
+    return row
+
+
+def _queue(action: str, fleet_id: str, agent_id: str, comment: str):
+    if not _can_act():
+        abort(403)
+    with _connect() as conn:
+        machine = _machine(conn, fleet_id, agent_id)
+        busy = conn.execute("""SELECT action FROM isolation_actions WHERE fleet = %s AND agent_id = %s
+                               AND status = ANY(%s) LIMIT 1""", (fleet_id, agent_id, list(ACTIVE))).fetchone()
+        if busy:
+            return redirect("/isolated?error=Something+is+already+on+its+way+for+that+machine.+Wait+a+minute.",
+                            code=303)
+        conn.execute("""INSERT INTO isolation_actions (fleet, agent_id, host_name, action, source, comment, requested_by)
+                        VALUES (%s, %s, %s, %s, 'person', %s, %s)""",
+                     (fleet_id, agent_id, machine["host_name"], action, comment or None, g.user["username"]))
+    auth.audit(g.user["username"], f"machine_{action}", target=machine["host_name"] or agent_id, detail=comment)
+    return redirect(f"/isolated?done={action}", code=303)
+
+
+@bp.post("/isolated/release")
+def release():
+    return _queue("release", (request.form.get("fleet") or "")[:32], (request.form.get("agent_id") or "")[:100],
+                  _comment(request.form))
+
+
+@bp.post("/isolated/isolate")
+def isolate():
+    if not _can_act():
+        abort(403)
+    comment = _comment(request.form)
+    if not comment:
+        return redirect("/isolated?error=Write+why+you+isolate+the+machine.", code=303)
+    host = (request.form.get("host") or "").strip().lower()[:255]
+    with _connect() as conn:
+        fleets = [f["id"] for f in visible_fleets(g.user, _fleets(conn))]
+        rows = conn.execute("""SELECT fleet, agent_id FROM isolation_hosts WHERE fleet = ANY(%s)
+                               AND (host_name = %s OR agent_id = %s)""", (fleets, host, host)).fetchall() if host else []
+    if len(rows) != 1:
+        msg = "No+machine+with+that+name." if not rows else "Several+machines+have+that+name:+use+its+agent+ID."
+        return redirect(f"/isolated?error={msg}", code=303)
+    return _queue("isolate", rows[0]["fleet"], rows[0]["agent_id"], comment)
+
+
+@bp.post("/isolated/refresh")
+def refresh():
+    with _connect() as conn:
+        for f in visible_fleets(g.user, _fleets(conn)):
+            conn.execute("""INSERT INTO isolation_sync (fleet, requested_at) VALUES (%s, NOW())
+                            ON CONFLICT (fleet) DO UPDATE SET requested_at = NOW()""", (f["id"],))
+    return redirect("/isolated?done=refresh", code=303)
