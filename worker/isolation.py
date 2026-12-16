@@ -469,7 +469,12 @@ def _record(conn, alert, rule, fleet, machine, status, detail):
                         (alert.get("rule_name") or "")[:300], status, (detail or "")[:500],
                         None if status == "queued" else datetime.now(timezone.utc))).fetchone()
     if row and status == "skipped" and mode() == "on":
-        _tell_team(row)
+        told = conn.execute("""SELECT 1 FROM isolation_actions WHERE status = 'skipped' AND id <> %s
+                               AND host_name IS NOT DISTINCT FROM %s AND created_at > NOW() - interval '1 hour'
+                               AND (detail = %s OR detail LIKE 'Not isolated: the limit%%')
+                               LIMIT 1""", (row["id"], row["host_name"], row["detail"])).fetchone()
+        if not told:                                # one message per machine and reason an hour, not per alert
+            _tell_team(row)
     return row
 
 

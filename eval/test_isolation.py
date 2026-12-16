@@ -249,3 +249,12 @@ def test_space_goes_into_the_address(conn):
                                                                "kibana_url": "https://cloud.kb.example"}])
     isolation.sync(conn, isolation.fleets()[0])
     assert conn.kibana.calls[0][1].startswith("/s/soc/api/endpoint/metadata")
+
+
+def test_the_team_hears_once_per_machine_and_reason(conn, monkeypatch):
+    told = []
+    monkeypatch.setattr(isolation, "_tell_team", lambda row: told.append(row["host_name"]))
+    for i in range(4):
+        alert(conn, f"hq:{i}", "dc-01")
+    isolation.apply_rules(conn)
+    assert told == ["dc-01"] and len(actions(conn)) == 4
