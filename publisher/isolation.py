@@ -7,7 +7,7 @@ The publisher cannot open the Kibana API keys, so it never talks to Elastic: it 
 import json
 import re
 
-from flask import Blueprint, abort, g, redirect, render_template, request
+from flask import Blueprint, abort, g, jsonify, redirect, render_template, request
 
 import appsettings as A
 import auth
@@ -146,6 +146,87 @@ def isolate():
         msg = "No+machine+with+that+name." if not rows else "Several+machines+have+that+name:+use+its+agent+ID."
         return redirect(f"/isolated?error={msg}", code=303)
     return _queue("isolate", rows[0]["fleet"], rows[0]["agent_id"], comment)
+
+
+def can_isolate_from_alerts(user) -> bool:
+    """Show "Isolate this machine" on alerts: analysts and admins, once a Fleet connection they can see exists."""
+    if user["role"] not in auth.FEEDBACK_ROLES:
+        return False
+    try:
+        with _connect() as conn:
+            return bool(visible_fleets(user, _fleets(conn)))
+    except Exception:
+        return False
+
+
+def _short(name):
+    return (name or "").strip().lower().split(".")[0]
+
+
+def machine_for_alert(conn, fleets, alert) -> tuple[dict | None, str]:
+    """The machine an alert is about, in the Fleet connection that manages its SIEM: by the alert's agent id,
+    else by its host name (full or short). Two machines with the same name are never guessed."""
+    fleet = next((f for f in fleets if alert["siem"] and alert["siem"] in (f.get("siems") or [])), None)
+    if fleet is None:
+        return None, "No Fleet connection manages this SIEM's machines (Settings → SIEMs → Isolate machines)."
+    if alert.get("agent_id"):
+        row = conn.execute("""SELECT * FROM isolation_hosts WHERE fleet = %s AND (agent_id = %s OR other_id = %s)
+                              LIMIT 1""", (fleet["id"], alert["agent_id"], alert["agent_id"])).fetchone()
+        if row:
+            return row, ""
+    host = (alert.get("host_name") or "").strip().lower()
+    if not host:
+        return None, "This alert names no machine."
+    names = sorted({host, _short(host)})
+    rows = conn.execute("""SELECT * FROM isolation_hosts WHERE fleet = %s
+                           AND (host_name = ANY(%s) OR split_part(host_name, '.', 1) = ANY(%s))""",
+                        (fleet["id"], names, names)).fetchall()
+    if not rows:
+        return None, f"{fleet.get('name') or fleet['id']} has no machine with Elastic Defend called {host}."
+    if len({r["agent_id"] for r in rows}) > 1:
+        return None, f"Several machines are called {host}: isolate it on the Isolated machines page by its agent ID."
+    return rows[0], ""
+
+
+def isolate_from_alert(alert_id: str, comment: str):
+    """POST /api/alerts/<id>/isolate (the alert's access was checked by the caller)."""
+    if not _can_act():
+        abort(403)
+    if not comment:
+        return jsonify(error="Write why you isolate the machine."), 400
+    with _connect() as conn:
+        alert = conn.execute("SELECT alert_id, siem, host_name, agent_id FROM alerts WHERE alert_id = %s",
+                             (alert_id,)).fetchone()
+        if alert is None:
+            abort(404)
+        alert = dict(alert)
+        if alert["siem"] is None:
+            first = conn.execute("SELECT id FROM siems ORDER BY position, id LIMIT 1").fetchone()
+            alert["siem"] = first["id"] if first else None
+        machine, problem = machine_for_alert(conn, visible_fleets(g.user, _fleets(conn)), alert)
+        if machine is None:
+            return jsonify(error=problem), 409
+        name = machine["host_name"] or machine["agent_id"]
+        if machine["isolated"]:
+            return jsonify(error=f"{name} is already isolated."), 409
+        busy = conn.execute("""SELECT 1 FROM isolation_actions WHERE fleet = %s AND agent_id = %s AND status = ANY(%s)
+                               LIMIT 1""", (machine["fleet"], machine["agent_id"], list(ACTIVE))).fetchone()
+        if busy:
+            return jsonify(error=f"Something is already on its way for {name}. Wait a minute."), 409
+        conn.execute("""INSERT INTO isolation_actions (fleet, agent_id, host_name, siem, action, source, alert_id,
+                                                       comment, requested_by)
+                        VALUES (%s, %s, %s, %s, 'isolate', 'person', %s, %s, %s)""",
+                     (machine["fleet"], machine["agent_id"], machine["host_name"], alert["siem"], alert_id, comment,
+                      g.user["username"]))
+    auth.audit(g.user["username"], "machine_isolate", target=name, detail=f"{alert_id[:120]}: {comment}")
+    return jsonify(ok=True, host=name)
+
+
+@bp.post("/api/alerts/<alert_id>/isolate")
+def alert_isolate(alert_id):
+    import app as main
+    main.require_alert_access(alert_id)
+    return isolate_from_alert(alert_id, _comment(request.get_json(silent=True) or {}))
 
 
 @bp.post("/isolated/refresh")

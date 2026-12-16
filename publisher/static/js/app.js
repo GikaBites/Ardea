@@ -241,7 +241,36 @@
 			actions.appendChild(btn);
 			actions.appendChild(el("span", "ar-feedback__status"));
 		}
+		if (state.canIsolate && alert.hostname) {     // cut the machine off the network (Elastic Defend)
+			const btn = el("button", "ar-button ar-button--danger", "Isolate this machine…");
+			btn.type = "button";
+			btn.title = `Cut ${alert.hostname} off the network with Elastic Defend. It can still talk to Elastic.`;
+			btn.dataset.isolateOpen = alert.alert_id;
+			actions.appendChild(btn);
+		}
 		if (actions.childElementCount) body.appendChild(actions);
+		if (state.canIsolate && alert.hostname) {
+			const form = el("form", "ar-isolate");
+			form.dataset.isolateFor = alert.alert_id;
+			form.hidden = true;
+			form.appendChild(el("span", "ar-feedback__label", `Isolate ${alert.hostname}? It loses its network, except for Elastic.`));
+			const why = el("input", "form-control form-control-sm");
+			why.name = "comment";
+			why.maxLength = 300;
+			why.required = true;
+			why.placeholder = "Why (required)";
+			why.setAttribute("aria-label", "Why you isolate this machine");
+			form.appendChild(why);
+			const go = el("button", "ar-button ar-button--danger", "Isolate");
+			go.type = "submit";
+			form.appendChild(go);
+			const cancel = el("button", "ar-button", "Cancel");
+			cancel.type = "button";
+			cancel.dataset.isolateCancel = "1";
+			form.appendChild(cancel);
+			form.appendChild(el("span", "ar-feedback__status"));
+			body.appendChild(form);
+		}
 		const idTag = el("button", "ar-id", `ID ${alert.alert_id.slice(0, 12)}…`);
 		idTag.type = "button";
 		idTag.title = "Copy the full alert ID";
@@ -683,6 +712,40 @@
 		btn.disabled = false;
 	}
 
+	async function sendIsolate(form) {
+		const status = form.querySelector(".ar-feedback__status");
+		const go = form.querySelector("button[type=submit]");
+		const comment = form.elements.comment.value.trim();
+		if (!comment) { status.textContent = "Write why first."; return; }
+		go.disabled = true;
+		status.textContent = "Sending…";
+		try {
+			const r = await fetch(`/api/alerts/${encodeURIComponent(form.dataset.isolateFor)}/isolate`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+				body: JSON.stringify({ comment }),
+			});
+			if (sessionEnded(r)) return;
+			const data = await r.json().catch(() => ({}));
+			if (r.ok) {
+				status.textContent = `Isolation of ${data.host} requested. Follow it on the Isolated page.`;
+				form.elements.comment.disabled = true;
+				return;
+			}
+			status.textContent = data.error || `Error ${r.status}`;
+		} catch {
+			status.textContent = "Network error";
+		}
+		go.disabled = false;
+	}
+
+	list.addEventListener("submit", (event) => {
+		const form = event.target.closest("[data-isolate-for]");
+		if (!form) return;
+		event.preventDefault();
+		void sendIsolate(form);
+	});
+
 	const exportLink = document.getElementById("export-csv");
 	if (exportLink) {
 		exportLink.addEventListener("click", () => {
@@ -693,6 +756,13 @@
 	list.addEventListener("click", (event) => {
 		const retriageBtn = event.target.closest("[data-retriage]");
 		if (retriageBtn) void sendRetriage(retriageBtn);
+		const isoOpen = event.target.closest("[data-isolate-open]");
+		if (isoOpen) {
+			const form = isoOpen.closest(".ar-alert")?.querySelector("[data-isolate-for]");
+			if (form) { form.hidden = false; form.elements.comment.focus(); }
+		}
+		const isoCancel = event.target.closest("[data-isolate-cancel]");
+		if (isoCancel) isoCancel.closest("[data-isolate-for]").hidden = true;
 		const agree = event.target.closest("[data-agree]");
 		if (agree) void sendFeedback(agree.closest("[data-feedback-for]"), true, null);
 		const copy = event.target.closest("[data-copy]");

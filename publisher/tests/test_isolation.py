@@ -188,3 +188,47 @@ def test_page_without_fleet_explains_the_setup(clean):
     assert "does not know where your Elastic Defend agents are managed" in html
     assert 'href="/isolated"' in html                       # in the menu
     assert c.get("/admin/settings/isolation", base_url=BASE).status_code == 302
+
+
+def _alert(aid, host, siem="hq", agent=None):
+    with get_connection() as conn:
+        conn.execute("DELETE FROM alerts WHERE alert_id = %s", (aid,))
+        conn.execute("""INSERT INTO alerts (alert_id, timestamp, status, siem, rule_name, host_name, agent_id)
+                        VALUES (%s, NOW(), 'done', %s, 'Ransomware', %s, %s)""", (aid, siem, host, agent))
+        conn.execute("INSERT INTO siems (id, name) VALUES ('hq', 'Head office') ON CONFLICT DO NOTHING")
+        conn.commit()
+
+
+def _json(c, path, data):
+    return c.post(path, base_url=BASE, json=data, headers={"Origin": BASE, "X-CSRF-Token": c.csrf})
+
+
+def test_isolate_button_on_an_alert(clean):
+    _isolated_machine()
+    _alert("hq:iso1", "ws-18.corp.local")                  # found by the short name
+    c = login("set.analyst")
+    assert '"canIsolate": true' in c.get("/", base_url=BASE).get_data(as_text=True)
+    assert _json(c, "/api/alerts/hq:iso1/isolate", {"comment": ""}).status_code == 400
+    r = _json(c, "/api/alerts/hq:iso1/isolate", {"comment": "Ransomware note found"})
+    assert r.status_code == 200 and r.get_json()["host"] == "ws-18"
+    with get_connection() as conn:
+        a = conn.execute("SELECT * FROM isolation_actions WHERE source = 'person'").fetchone()
+    assert (a["agent_id"], a["alert_id"], a["siem"], a["requested_by"]) == ("agent-2", "hq:iso1", "hq", "set.analyst")
+    r = _json(c, "/api/alerts/hq:iso1/isolate", {"comment": "again"})
+    assert r.status_code == 409 and "already on its way" in r.get_json()["error"]
+    _alert("hq:iso2", "ws-17")                             # already isolated
+    assert "already isolated" in _json(c, "/api/alerts/hq:iso2/isolate", {"comment": "x"}).get_json()["error"]
+    _alert("hq:iso3", "nowhere")
+    assert "no machine" in _json(c, "/api/alerts/hq:iso3/isolate", {"comment": "x"}).get_json()["error"]
+    _alert("br:iso4", "ws-18", siem="branch")              # a SIEM no Fleet connection manages
+    assert "No Fleet connection" in _json(c, "/api/alerts/br:iso4/isolate", {"comment": "x"}).get_json()["error"]
+
+
+def test_isolate_button_hidden_for_viewers_and_without_fleet(clean):
+    c = login("set.analyst")
+    assert '"canIsolate": false' in c.get("/", base_url=BASE).get_data(as_text=True)
+    _isolated_machine()
+    _alert("hq:iso5", "ws-18")
+    v = login("set.viewer")
+    assert '"canIsolate": false' in v.get("/", base_url=BASE).get_data(as_text=True)
+    assert _json(v, "/api/alerts/hq:iso5/isolate", {"comment": "x"}).status_code == 403
