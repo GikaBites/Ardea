@@ -926,6 +926,7 @@ def index():
         can_retriage=can_give_feedback() and editions.has("retriage"),
         can_ask=can_give_feedback() and editions.has("ask"),
         can_csv=editions.has("csv_export"),
+        can_isolate=isolation_blueprint_module.can_isolate_from_alerts(g.user),
     )
 
 
@@ -1050,6 +1051,7 @@ def alert_feedback(alert_id):
 
 from pro import bp as pro_blueprint  # noqa: E402  (Insights, CSV export, re-triage, MSP usage)
 from settings_admin import bp as settings_blueprint  # noqa: E402  (Settings page)
+import isolation as isolation_blueprint_module  # noqa: E402
 from isolation import bp as isolation_blueprint  # noqa: E402  (Isolated machines page)
 
 app.register_blueprint(pro_blueprint)

@@ -1130,6 +1130,31 @@ a {
 	color: #0b111c;
 }
 
+.ar-button--danger {
+	border-color: rgba(255, 93, 108, 0.5);
+	background: var(--ar-red-soft);
+	color: var(--ar-red);
+}
+
+.ar-button--danger:hover {
+	background: var(--ar-red);
+	color: #0b111c;
+}
+
+.ar-isolate {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.6rem;
+	padding: 0.6rem 0.75rem;
+	border-radius: 8px;
+	background: var(--ar-red-soft);
+	border: 1px solid rgba(255, 93, 108, 0.35);
+}
+
+.ar-isolate[hidden] { display: none; }
+.ar-isolate .form-control { max-width: 22rem; }
+
 .ar-id {
 	font-family: var(--ar-font-mono);
 	font-size: 0.72rem;
