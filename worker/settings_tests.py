@@ -10,14 +10,15 @@ import config
 import siems as siem_config
 
 log = logging.getLogger("settings")
-KINDS = re.compile(r"^(llm|licence|pack:install|digest|health|siem:[a-z0-9][a-z0-9_-]{0,31}|notify:[a-z]+)$")
+KINDS = re.compile(r"^(llm|licence|pack:install|digest|health|siem:[a-z0-9][a-z0-9_-]{0,31}|"
+                   r"fleet:[a-z0-9][a-z0-9_-]{0,31}|notify:[a-z]+)$")
 
 
 def _scrub(text: str) -> str:
     """Remove every known secret from a message before it is stored."""
     text = str(text)[:400]
     for name, value in appsettings.OVERLAY.items():
-        is_secret = name.startswith("SIEM.") or (appsettings.BY_NAME.get(name) and appsettings.BY_NAME[name].secret)
+        is_secret = name.startswith(("SIEM.", "FLEET.")) or (appsettings.BY_NAME.get(name) and appsettings.BY_NAME[name].secret)
         if is_secret and value and len(value) >= 4:
             text = text.replace(value, "•••")
     for name in ("ARDEA_LICENSE_KEY", "SMTP_PASSWORD", "NTFY_TOKEN", "SLACK_WEBHOOK_URL", "TEAMS_WEBHOOK_URL",
@@ -216,6 +217,9 @@ def run_pending(conn, limit: int = 3):
                 ok, detail = packs.install_latest(conn, row.get("requested_by") or "admin")
             elif kind.startswith("siem:"):
                 ok, detail = _siem(kind[5:])
+            elif kind.startswith("fleet:"):
+                import isolation
+                ok, detail = isolation.test(kind[6:])
             else:
                 ok, detail = _notify(kind[7:])
         except Exception as exc:

@@ -9,6 +9,7 @@ import json
 import re
 import time
 from contextlib import contextmanager
+from datetime import datetime, timezone
 
 from flask import Blueprint, abort, g, jsonify, redirect, render_template, request, url_for
 
@@ -31,7 +32,8 @@ GROUP_INFO = {
     "licence": ("Licence", "Free Community edition, or your Pro or MSP licence key. You can skip this to use the "
                 "free edition."),
     "siems": ("SIEMs (Elastic)", "Where Ardea reads alerts from. Required: without a SIEM there is nothing to "
-              "investigate."),
+              "investigate. Further down: isolating machines with Elastic Defend (optional)."),
+    "isolation": ("Isolate machines", "Isolate machines with Elastic Defend when chosen alerts arrive."),
     "ai": ("AI model", "The model that investigates each alert. Required: Ardea needs Ollama with a model."),
     "notifications": ("Alerts to your team", "How your team hears about real attacks: e-mail, phone push, Slack, "
                       "Teams and more. Strongly recommended."),
@@ -711,8 +713,220 @@ def publisher_value(name: str, default: str = "") -> str:
     return publisher_cache.get(name) or default
 
 
+
+# --------------------------------------------------------------------------- isolating machines
+MAX_FLEETS = 20
+MAX_ISOLATION_RULES = 30
+SPACE_RE = re.compile(r"^[a-z0-9_-]{1,100}$")
+ISO_SEVERITIES = ("", "low", "medium", "high", "critical")
+ISO_VERDICTS = ("True Positive", "Needs Human Review", "Benign Positive", "False Positive")
+
+
+def _json_list(snap, key) -> list[dict]:
+    try:
+        v = json.loads(snap["rows"][key]["value"]) if key in snap["rows"] else []
+    except ValueError:
+        return []
+    return [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+
+
+def _fleets_state(conn, snap) -> list[dict]:
+    sync = {r["fleet"]: r for r in conn.execute("SELECT * FROM isolation_sync").fetchall()}
+    out = []
+    for fl in _json_list(snap, A.FLEETS_KEY):
+        name = A.fleet_secret_name(fl.get("id", ""))
+        row = snap["rows"].get(name)
+        out.append({**fl, "key": {"set": bool(row), "hint": row["hint"] if row else None,
+                                  "problem": snap["problems"].get(name)},
+                    "sync": sync.get(fl.get("id"))})
+    return out
+
+
+def _lines(form, name, limit=50, width=200) -> list[str]:
+    out = [x.strip() for x in (form.get(name) or "").splitlines() if x.strip()][:limit]
+    if any(CTRL_RE.search(x) or len(x) > width for x in out):
+        raise SettingsError("A line is too long or contains characters that are not allowed.")
+    return out
+
+
+def save_fleet(form, fleet_id: str | None) -> list[str]:
+    """Add (fleet_id None) or change one Fleet connection: a Kibana that manages Elastic Defend agents."""
+    actor, ip = g.user["username"], _main()._client_ip()
+    notes = []
+    with _conn() as conn:
+        snap = _snapshot(conn)
+        items = _json_list(snap, A.FLEETS_KEY)
+        existing = next((x for x in items if x.get("id") == fleet_id), None) if fleet_id else None
+        if fleet_id and existing is None:
+            raise SettingsError("That Fleet connection does not exist any more.")
+        fid = fleet_id or _clean_text(form.get("id", ""), 32).lower()
+        if not A.SIEM_ID_RE.match(fid):
+            raise SettingsError("The ID must be 1-32 characters: a-z, 0-9, '_' or '-'. It cannot be changed later.")
+        if not fleet_id and any(x.get("id") == fid for x in items):
+            raise SettingsError(f"A Fleet connection with the ID '{fid}' already exists.")
+        if not fleet_id and len(items) >= MAX_FLEETS:
+            raise SettingsError(f"At most {MAX_FLEETS} Fleet connections.")
+        try:
+            item = {"id": fid, "name": _clean_text(form.get("name", ""), 60) or fid,
+                    "kibana_url": _clean_text(form.get("kibana_url", ""), 300).rstrip("/"),
+                    "space": _clean_text(form.get("space", ""), 100).lower() or "default"}
+        except SettingsError as exc:
+            raise SettingsError(f"A field {exc}.") from None
+        if not URL_RE.match(item["kibana_url"]):
+            raise SettingsError("The Kibana address must start with https://.")
+        if not SPACE_RE.match(item["space"]):
+            raise SettingsError("The Kibana space may contain only a-z, 0-9, '_' and '-'.")
+        chosen = [x for x in (form.getlist("siems") if hasattr(form, "getlist") else form.get("siems") or [])
+                  if A.SIEM_ID_RE.match(str(x))]
+        taken = {sid: x.get("name") or x.get("id") for x in items if x.get("id") != fid for sid in x.get("siems") or []}
+        clash = [sid for sid in chosen if sid in taken]
+        if clash:
+            raise SettingsError(f"The SIEM '{clash[0]}' is already managed by {taken[clash[0]]}. A SIEM's machines can "
+                                "be managed by one Fleet connection only.")
+        item["siems"] = sorted(set(chosen))
+        pem = (form.get("ca_pem") or "").replace("\r\n", "\n").strip()
+        if pem and ("-----BEGIN CERTIFICATE-----" not in pem or len(pem) > 20000 or CTRL_RE.search(pem)):
+            raise SettingsError("The CA certificate must be in PEM format (-----BEGIN CERTIFICATE-----).")
+        if pem:
+            item["ca_pem"] = pem + "\n"
+        elif existing and existing.get("ca_pem") and form.get("ca_pem__clear") != "1":
+            item["ca_pem"] = existing["ca_pem"]
+        name = A.fleet_secret_name(fid)
+        key = _secret_input(form, "api_key")
+        clear = form.get("api_key__clear") == "1"
+        _check_password(form)
+        url_changed = bool(existing) and existing.get("kibana_url", "").rstrip("/") != item["kibana_url"]
+        if (url_changed and not key) or (clear and not key):
+            if _delete(conn, name):
+                _audit(conn, actor, ip, name, "secret cleared" + (" (Kibana address changed)" if url_changed else ""))
+                if url_changed:
+                    notes.append("The API key was cleared because the Kibana address changed. Enter it again.")
+        if key:
+            pub, kid = _public_key(snap)
+            _put(conn, name, A.seal(pub, name, key, item["kibana_url"]), actor, secret=True, hint=_hint(key), kid=kid)
+            _audit(conn, actor, ip, name, "secret set")
+        elif not existing:
+            notes.append("No API key yet: add it to see and isolate machines.")
+        items = [item if x.get("id") == fid else x for x in items] if existing else items + [item]
+        _put(conn, A.FLEETS_KEY, json.dumps(items), actor)
+        _audit(conn, actor, ip, f"Fleet {fid}", "changed" if existing else "added")
+        conn.execute("""INSERT INTO isolation_sync (fleet, requested_at) VALUES (%s, NOW())
+                        ON CONFLICT (fleet) DO UPDATE SET requested_at = NOW()""", (fid,))
+    return notes
+
+
+def delete_fleet(form, fleet_id: str):
+    actor, ip = g.user["username"], _main()._client_ip()
+    with _conn() as conn:
+        snap = _snapshot(conn)
+        items = _json_list(snap, A.FLEETS_KEY)
+        rest = [x for x in items if x.get("id") != fleet_id]
+        if len(rest) == len(items):
+            raise SettingsError("That Fleet connection does not exist any more.")
+        _check_password(form)
+        _put(conn, A.FLEETS_KEY, json.dumps(rest), actor)
+        _delete(conn, A.fleet_secret_name(fleet_id))
+        conn.execute("DELETE FROM isolation_hosts WHERE fleet = %s", (fleet_id,))
+        conn.execute("DELETE FROM isolation_sync WHERE fleet = %s", (fleet_id,))
+        _audit(conn, actor, ip, f"Fleet {fleet_id}", "removed")
+
+
+def _rule_from(form, old: dict | None) -> dict:
+    r = {"id": old["id"] if old else f"r{int(time.time() * 1000) % 10**11}",
+         "name": _clean_text(form.get("name", ""), 100)}
+    if not r["name"]:
+        raise SettingsError("Give the rule a name.")
+    r["enabled"] = form.get("enabled") == "true"
+    r["when"] = "arrival" if form.get("when") == "arrival" else "verdict"
+    getlist = form.getlist if hasattr(form, "getlist") else (lambda k: form.get(k) or [])
+    r["verdicts"] = [v for v in getlist("verdicts") if v in ISO_VERDICTS] or ["True Positive"]
+    try:
+        r["min_confidence"] = max(0, min(100, int(form.get("min_confidence") or 0)))
+    except ValueError:
+        raise SettingsError("The confidence must be a number from 0 to 100.") from None
+    sev = (form.get("min_severity") or "").lower()
+    if sev not in ISO_SEVERITIES:
+        raise SettingsError("Choose a severity from the list.")
+    r["min_severity"] = sev
+    r["siems"] = sorted({x for x in getlist("siems") if A.SIEM_ID_RE.match(str(x))})
+    r["rule_names"] = _lines(form, "rule_names", 100, 300)
+    r["hosts"] = _lines(form, "hosts", 100, 200)
+    if not r["rule_names"] and not sev and r["when"] == "arrival":
+        raise SettingsError("A rule that acts as soon as an alert arrives needs alert rule names or a severity: "
+                            "otherwise every alert would isolate its machine.")
+    r["since"] = datetime.now(timezone.utc).isoformat()       # only alerts collected after this save count
+    return r
+
+
+def save_isolation_rule(form, rule_id: str | None):
+    actor, ip = g.user["username"], _main()._client_ip()
+    with _conn() as conn:
+        items = _json_list(_snapshot(conn), A.ISOLATION_RULES_KEY)
+        old = next((x for x in items if x.get("id") == rule_id), None) if rule_id else None
+        if rule_id and old is None:
+            raise SettingsError("That rule does not exist any more.")
+        if not rule_id and len(items) >= MAX_ISOLATION_RULES:
+            raise SettingsError(f"At most {MAX_ISOLATION_RULES} isolation rules.")
+        r = _rule_from(form, old)
+        if any(x.get("name") == r["name"] and x.get("id") != r["id"] for x in items):
+            raise SettingsError(f"A rule called '{r['name']}' already exists.")
+        items = [r if x.get("id") == rule_id else x for x in items] if old else items + [r]
+        _put(conn, A.ISOLATION_RULES_KEY, json.dumps(items), actor)
+        _audit(conn, actor, ip, f"isolation rule {r['name']}", "changed" if old else "added")
+
+
+def delete_isolation_rule(rule_id: str):
+    actor, ip = g.user["username"], _main()._client_ip()
+    with _conn() as conn:
+        items = _json_list(_snapshot(conn), A.ISOLATION_RULES_KEY)
+        gone = [x for x in items if x.get("id") == rule_id]
+        if gone:
+            _put(conn, A.ISOLATION_RULES_KEY, json.dumps([x for x in items if x.get("id") != rule_id]), actor)
+            _audit(conn, actor, ip, f"isolation rule {gone[0].get('name')}", "removed")
+
+
+def _isolation_view(conn, snap, fleet_edit=None, rule_edit=None, form=None) -> dict:
+    fleets = _fleets_state(conn, snap)
+    rules = _json_list(snap, A.ISOLATION_RULES_KEY)
+    fv = rv = None
+    if fleet_edit:
+        saved = next((x for x in fleets if x.get("id") == fleet_edit), None)
+        if form is not None:
+            fv = {k: form.get(k, "") for k in ("id", "name", "kibana_url", "space")}
+            fv["siems"] = set(form.getlist("siems"))
+        elif saved:
+            fv = {**saved, "siems": set(saved.get("siems") or [])}
+        else:
+            fv = {"space": "default", "siems": set()}
+        fv["saved"] = saved
+    if rule_edit:
+        saved = next((x for x in rules if x.get("id") == rule_edit), None)
+        if form is not None:
+            rv = {k: form.get(k, "") for k in ("name", "when", "min_confidence", "min_severity", "rule_names", "hosts")}
+            rv.update(enabled=form.get("enabled") == "true", verdicts=set(form.getlist("verdicts")),
+                      siems=set(form.getlist("siems")))
+        elif saved:
+            rv = {**saved, "rule_names": "\n".join(saved.get("rule_names") or []),
+                  "hosts": "\n".join(saved.get("hosts") or []), "verdicts": set(saved.get("verdicts") or []),
+                  "siems": set(saved.get("siems") or [])}
+        else:
+            rv = {"enabled": True, "when": "verdict", "verdicts": {"True Positive"}, "min_confidence": "80",
+                  "min_severity": "high", "siems": set()}
+        rv["saved"] = saved
+    recent = conn.execute("""SELECT status, count(*) AS n FROM isolation_actions WHERE source = 'rule'
+                             AND created_at > NOW() - interval '7 days' GROUP BY status""").fetchall()
+    known = [{"id": r["id"], "name": r["name"]} for r in conn.execute(
+        "SELECT id, name FROM siems WHERE active ORDER BY position, id").fetchall()]
+    for s in _siem_list(snap):
+        if s.get("id") and not any(k["id"] == s["id"] for k in known):
+            known.append({"id": s["id"], "name": s.get("name") or s["id"]})
+    return {"fleets": fleets, "rules": rules, "fv": fv, "rv": rv, "fleet_edit": fleet_edit, "rule_edit": rule_edit,
+            "fields": [_field_state(f, snap) for f in A.FIELDS if f.group == "isolation"],
+            "recent": {r["status"]: r["n"] for r in recent}, "siems": known,
+            "can_rules": editions.has("isolation")}
+
 # --------------------------------------------------------------------------- pages
-TEST_KINDS = re.compile(r"^(llm|licence|pack:install|digest|health|siem:[a-z0-9][a-z0-9_-]{0,31}|notify:(smtp|ntfy|slack|teams|webhook|jira|thehive))$")
+TEST_KINDS = re.compile(r"^(llm|licence|pack:install|digest|health|siem:[a-z0-9][a-z0-9_-]{0,31}|fleet:[a-z0-9][a-z0-9_-]{0,31}|notify:(smtp|ntfy|slack|teams|webhook|jira|thehive))$")
 MAX_PACK = 2 * 1024 * 1024
 
 
@@ -951,10 +1165,15 @@ def _posted(st, form):
     return st
 
 
-def _render(group, status=200, error=None, notes=None, edit=None, form=None, template=None):
+def _render(group, status=200, error=None, notes=None, edit=None, form=None, template=None, fleet=None, irule=None):
     template = template or (request.args.get("template") if group == "siems" else None)
+    if group == "siems" and not edit and not template:
+        fleet = fleet or (request.args.get("fleet") or "")[:32] or None
+        irule = irule or (request.args.get("irule") or "")[:32] or None
     with _conn() as conn:
         snap = _snapshot(conn)
+        iso = _isolation_view(conn, snap, fleet, irule, form if (fleet or irule) else None) \
+            if group == "siems" else None
         overview = _overview(conn, snap) if group == "overview" else []
         health = _health(conn, snap) if group == "health" else None
         backups = _backups(conn) if group == "backups" else None
@@ -996,7 +1215,7 @@ def _render(group, status=200, error=None, notes=None, edit=None, form=None, tem
         menu=MENU, info=GROUP_INFO, overview=overview, health=health, backups=backups, channel_fields=CHANNEL_FIELDS, channel_info=CHANNEL_INFO,
         fields_by_name={st["f"].name: st for st in fields},
         siems=siems, edit=edit, ev=ev, kibana=kibana_keys.requests() if group == "siems" else None, packs=packs, templates=templates, template=template, tv=tv,
-        leftovers=leftovers, can_templates=editions.has("templates"), can_integrations=editions.has("integrations"), pack_feature=editions.has("playbook_pack"),
+        leftovers=leftovers, iso=iso, can_templates=editions.has("templates"), can_integrations=editions.has("integrations"), pack_feature=editions.has("playbook_pack"),
         has_key=bool(snap["meta"]), error=error, notes=notes or [], audit=audit,
         workers=snap["status"], logo=bool(logo), needs_password=not g.user.get("sso"),
         msp=editions.has("multi_siem"), edition=editions.edition(), license=_main()._license_view()), status
@@ -1048,6 +1267,8 @@ def backup_now():
 @bp.get("/admin/settings/<group>")
 def settings_page(group):
     _admin()
+    if group == "isolation":
+        return redirect(url_for("settings.settings_page", group="siems") + "#isolation")
     if group not in GROUP_NAMES and group not in ("audit", "overview", "health"):
         abort(404)
     edit = request.args.get("edit")
@@ -1061,6 +1282,12 @@ def settings_save(group):
     _admin()
     if group not in GROUP_NAMES or group == "siems":
         abort(404)
+    if group == "isolation":                        # shown on the SIEMs page
+        try:
+            notes = save_group(group, request.form)
+        except SettingsError as exc:
+            return _render("siems", 400, error=str(exc))
+        return _render("siems", notes=["Isolation settings saved. Ardea uses them within about 30 seconds."] + notes)
     try:
         notes = save_group(group, request.form, request.files)
     except SettingsError as exc:
@@ -1141,6 +1368,53 @@ def siem_move(siem_id):
     _admin()
     move_siem(siem_id, request.form.get("dir") == "up")
     return redirect(url_for("settings.settings_page", group="siems"))
+
+
+@bp.post("/admin/settings/isolation/fleets/save")
+def fleet_save():
+    _admin()
+    fleet_id = request.form.get("fleet_id") or None
+    try:
+        notes = save_fleet(request.form, fleet_id)
+    except SettingsError as exc:
+        return _render("siems", 400, error=str(exc), fleet=fleet_id or "new", form=request.form)
+    return _render("siems", notes=["Fleet connection saved. Click Test to check it; the list of machines is read "
+                                   "within about a minute."] + notes)
+
+
+@bp.post("/admin/settings/isolation/fleets/<fleet_id>/delete")
+def fleet_delete(fleet_id):
+    _admin()
+    try:
+        delete_fleet(request.form, fleet_id)
+    except SettingsError as exc:
+        return _render("siems", 400, error=str(exc), fleet=fleet_id)
+    return _render("siems", notes=[f"Fleet connection {fleet_id} removed. Machines isolated through it stay "
+                                   "isolated: release them in Kibana."])
+
+
+def _rules_allowed():
+    _admin()
+    if not editions.has("isolation"):
+        abort(403)
+
+
+@bp.post("/admin/settings/isolation/rules/save")
+def isolation_rule_save():
+    _rules_allowed()
+    rule_id = request.form.get("rule_id") or None
+    try:
+        save_isolation_rule(request.form, rule_id)
+    except SettingsError as exc:
+        return _render("siems", 400, error=str(exc), irule=rule_id or "new", form=request.form)
+    return _render("siems", notes=["Isolation rule saved. It looks only at alerts collected from now on."])
+
+
+@bp.post("/admin/settings/isolation/rules/<rule_id>/delete")
+def isolation_rule_delete(rule_id):
+    _rules_allowed()
+    delete_isolation_rule(rule_id)
+    return _render("siems", notes=["Isolation rule removed."])
 
 
 @bp.post("/admin/settings/playbooks/upload")

@@ -457,7 +457,7 @@ Its defences do not depend on the model resisting manipulation:
 |---|---|
 | Prompt injection in alert data | Data wrapped in `<untrusted_data>` with delimiters neutralised; system prompt defines the trust boundary; injection markers and the model's own flag block auto-closing. |
 | Injection steering investigations | SIEM tools are fixed templates; values never become query syntax; only entities from the alert or earlier evidence can be queried. |
-| Changes to the SIEM or hosts | No such code exists. Both Elastic keys are read-only, and the client can only call `_search` on allowed indices. Recommended actions are text for a human. |
+| Changes to the SIEM or hosts | Both Elastic keys are read-only, and the SIEM client can only call `_search` on allowed indices. Recommended actions are text for a human. The only exception is opt-in host isolation (`worker/isolation.py`): a separate Kibana key, made by the admin for this alone, used by a client that can only list Elastic Defend machines, isolate, release and read the status of its own actions. Rules start in practice mode, skip a never-isolate list, are capped per hour and only look at alerts collected after they were saved. |
 | Data leaving the network | Web search off by default, typed queries, sanitiser in code after the model, dry-run mode, rate limits, full query log, network lockdown. |
 | Fabricated evidence | Findings must cite evidence ids that exist, otherwise they are dropped. |
 | Wrong closures | Confidence threshold, closure review, analyst history, `never_auto_close` playbooks, budget and overflow guardrails. |

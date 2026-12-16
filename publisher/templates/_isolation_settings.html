@@ -1,0 +1,174 @@
+{# The "Isolate machines" part of the SIEMs settings page. Included from settings.html (uses its macros). #}
+{% set sev_names = {"": "Any severity", "low": "Low and higher", "medium": "Medium and higher", "high": "High and higher", "critical": "Critical only"} %}
+<h2 class="h5 mt-4 mb-1" id="isolation">Isolate machines</h2>
+<p class="set-help">Ardea can cut a machine off the network with Elastic Defend's host isolation when an alert matches a rule you choose. Isolated machines can still talk to Elastic, so you can investigate and release them. All isolated machines are on the <a href="/isolated">Isolated machines</a> page.</p>
+
+{# ------------------------------------------------------------ Fleet connections #}
+{% if iso.fv %}
+{% set f = iso.fv.saved %}
+<div class="card shadow-sm mb-3" id="fleet"><div class="card-body">
+	<h3 class="h6 mb-3">{{ "Change " ~ f.name if f else "Add where your machines are managed" }}</h3>
+	<form method="post" action="/admin/settings/isolation/fleets/save" class="set-form" autocomplete="off" data-password="always">
+		<input type="hidden" name="csrf_token" value="{{ g.user.csrf_token }}" />
+		{% if f %}<input type="hidden" name="fleet_id" value="{{ f.id }}" />{% endif %}
+		<h3 class="set-step"><span>1</span> Which Kibana manages the agents</h3>
+		<p class="set-help">The Kibana where you see your machines under <b>Security → Manage → Endpoints</b> (Fleet with the Elastic Defend integration). It can be one of your SIEMs, or another cluster that is not a SIEM in Ardea, for example an Elastic Cloud cluster that manages the agents of a self-hosted SIEM.</p>
+		<div class="set-grid">
+			<div class="set-field"><label class="set-label" for="fl-name">Name</label>
+				<input class="form-control" id="fl-name" name="name" value="{{ iso.fv.get('name', '') }}" placeholder="Elastic Cloud" /></div>
+			<div class="set-field"><label class="set-label" for="fl-id">Short ID</label>
+				<input class="form-control" id="fl-id" name="id" value="{{ f.id if f else iso.fv.get('id', '') }}" {% if f %}disabled{% endif %} pattern="[a-z0-9][a-z0-9_\-]{0,31}" required spellcheck="false" placeholder="cloud" />
+				<p class="set-help">Small letters and numbers. It can never be changed later.</p></div>
+			<div class="set-field"><label class="set-label" for="fl-url">Kibana address</label>
+				<input class="form-control" id="fl-url" name="kibana_url" value="{{ iso.fv.get('kibana_url', '') }}" placeholder="https://my-deployment.kb.europe-west1.gcp.cloud.es.io" required spellcheck="false" />
+				<p class="set-help">The Kibana address, not Elasticsearch (no <code>:9200</code>). On Elastic Cloud: <b>Manage this deployment → Kibana → Copy endpoint</b>.</p></div>
+			<div class="set-field"><label class="set-label" for="fl-space">Kibana space</label>
+				<input class="form-control" id="fl-space" name="space" value="{{ iso.fv.get('space', '') }}" placeholder="default" spellcheck="false" />
+				<p class="set-help">Leave <code>default</code> unless Elastic Defend is in another space.</p></div>
+		</div>
+
+		<h3 class="set-step"><span>2</span> Whose machines it manages</h3>
+		<p class="set-help">Tick the SIEMs whose alerts come from machines managed here.</p>
+		<div class="set-multi">
+			{% for s in iso.siems %}<label class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="siems" value="{{ s.id }}" {{ 'checked' if s.id in iso.fv.siems }} /> {{ s.name }} <code>{{ s.id }}</code></label>{% else %}<span class="set-help">Add a SIEM first.</span>{% endfor %}
+		</div>
+
+		<h3 class="set-step"><span>3</span> A key that may isolate</h3>
+		<p class="set-help">This is the only key that lets Ardea change something, and only this: isolate and release machines. Ardea's other keys stay read-only.</p>
+		<ol class="set-howto">
+			<li>In that Kibana, open <b>Stack Management → Roles → Create role</b>. Name it <code>ardea-isolation</code>.</li>
+			<li>Under <b>Kibana</b>, click <b>Assign to space</b>, choose the space, and under <b>Security</b> choose <b>Customize</b>: set <b>Security</b> to <b>Read</b>, then switch on <b>Endpoint List: Read</b>, <b>Host Isolation: All</b> and <b>Response Actions History: Read</b>. Leave the Elasticsearch part empty. Save.</li>
+			<li>Open <b>Stack Management → Users → Create user</b>: user name <code>ardea-isolation</code>, a long password, role <code>ardea-isolation</code>.</li>
+			<li>Sign in to Kibana as <code>ardea-isolation</code>, open <b>Stack Management → API keys → Create API key</b>, name it <code>ardea-isolation</code>, and copy the <b>Encoded</b> key into the box below.</li>
+		</ol>
+		<div class="set-grid">
+			<div class="set-field"><label class="set-label" for="fl-key">API key</label>
+				<input class="form-control" type="password" id="fl-key" name="api_key" autocomplete="new-password" {% if not has_key %}disabled{% endif %}
+					placeholder="{% if f and f.key.set %}Saved{% if f.key.hint %} (ends in {{ f.key.hint }}){% endif %}. Type only to replace it.{% else %}Paste the encoded key{% endif %}" />
+				{% if f and f.key.set %}<label class="form-check set-clear"><input class="form-check-input" type="checkbox" name="api_key__clear" value="1" /> Delete the saved key</label>{% endif %}
+				{% if f and f.key.problem %}<p class="set-problem">Enter it again: {{ f.key.problem }}.</p>{% endif %}</div>
+		</div>
+		<details class="set-advanced">
+			<summary>Advanced settings <span class="set-help d-inline">(only if Kibana uses its own certificate authority)</span></summary>
+			<div class="set-field set-wide"><label class="set-label" for="fl-ca">Certificate authority (PEM)</label>
+				<textarea class="form-control set-lines" id="fl-ca" name="ca_pem" rows="3" spellcheck="false" placeholder="{% if f and f.ca_pem %}A certificate is saved. Paste a new one to replace it.{% else %}Not needed for Elastic Cloud.{% endif %}"></textarea>
+				{% if f and f.ca_pem %}<label class="form-check set-clear"><input class="form-check-input" type="checkbox" name="ca_pem__clear" value="1" /> Delete the saved certificate</label>{% endif %}</div>
+		</details>
+		{% call save_bar("Save") %}<a class="btn btn-outline-light" href="/admin/settings/siems#isolation">Cancel</a>{% endcall %}
+	</form>
+	{% if f %}
+	<form method="post" action="/admin/settings/isolation/fleets/{{ f.id }}/delete" class="set-delete" data-password="always">
+		<input type="hidden" name="csrf_token" value="{{ g.user.csrf_token }}" />
+		<p class="set-help">Removing it does not release machines isolated through it: release them first, or in Kibana.</p>
+		<button type="submit" class="btn btn-outline-danger btn-sm">Remove {{ f.name }}</button>
+	</form>
+	{% endif %}
+</div></div>
+{% endif %}
+
+<div class="card shadow-sm mb-3"><div class="card-body">
+	<h3 class="h6 mb-2">Where your machines are managed (Fleet)</h3>
+	{% if iso.fleets %}
+	<table class="table table-sm set-siems">
+		<thead><tr><th>Name</th><th>Manages machines of</th><th>Status</th><th></th></tr></thead>
+		<tbody>
+		{% for fl in iso.fleets %}
+		<tr>
+			<td><strong>{{ fl.name }}</strong> <code>{{ fl.id }}</code><span class="set-help d-block"><code>{{ fl.kibana_url }}</code>{% if fl.space and fl.space != "default" %} · space <code>{{ fl.space }}</code>{% endif %}</span></td>
+			<td>{% for sid in fl.siems or [] %}<code>{{ sid }}</code>{{ ", " if not loop.last }}{% else %}<span class="set-problem">No SIEM ticked</span>{% endfor %}</td>
+			<td class="small">{% if not fl.key.set %}<span class="set-problem">API key missing</span>{% elif fl.key.problem %}<span class="set-problem">Enter the key again</span>{% elif fl.sync and fl.sync.ok %}<span class="set-ok">{{ fl.sync.hosts }} machine{{ 's' if fl.sync.hosts != 1 }}</span> · read {{ fl.sync.synced_at | localtime }}{% elif fl.sync and fl.sync.synced_at %}<span class="set-problem">{{ fl.sync.detail }}</span>{% else %}Not read yet{% endif %}</td>
+			<td class="set-row-actions">
+				{{ test_button("fleet:" ~ fl.id, "Test") }}
+				<a class="btn btn-outline-light btn-sm" href="/admin/settings/siems?fleet={{ fl.id }}#fleet">Change</a>
+			</td>
+		</tr>
+		{% endfor %}
+		</tbody>
+	</table>
+	{% else %}
+	<p class="set-help">None yet. Add the Kibana that manages your Elastic Defend agents. Without it, Ardea cannot see or isolate machines.</p>
+	{% endif %}
+	<a class="btn btn-primary btn-sm" href="/admin/settings/siems?fleet=new#fleet">Add where machines are managed</a>
+</div></div>
+
+{# ------------------------------------------------------------ rules #}
+{% if iso.rv and iso.can_rules %}
+{% set r = iso.rv.saved %}
+<div class="card shadow-sm mb-3" id="irule"><div class="card-body">
+	<h3 class="h6 mb-3">{{ "Change rule " ~ r.name if r else "New isolation rule" }}</h3>
+	<form method="post" action="/admin/settings/isolation/rules/save" class="set-form" autocomplete="off">
+		<input type="hidden" name="csrf_token" value="{{ g.user.csrf_token }}" />
+		{% if r %}<input type="hidden" name="rule_id" value="{{ r.id }}" />{% endif %}
+		<div class="set-grid">
+			<div class="set-field"><label class="set-label" for="ir-name">Rule name</label>
+				<input class="form-control" id="ir-name" name="name" value="{{ iso.rv.get('name', '') }}" maxlength="100" required placeholder="Ransomware on workstations" /></div>
+			<div class="set-field"><label class="form-check form-switch set-switch mt-4"><input class="form-check-input" type="checkbox" role="switch" name="enabled" value="true" {{ 'checked' if iso.rv.enabled }} /> Use this rule</label></div>
+		</div>
+
+		<h3 class="set-step"><span>1</span> When</h3>
+		<label class="form-check"><input class="form-check-input" type="radio" name="when" value="verdict" {{ 'checked' if iso.rv.when != 'arrival' }} /> After Ardea has investigated the alert <span class="set-help d-inline">(recommended: fewer mistakes)</span></label>
+		<label class="form-check"><input class="form-check-input" type="radio" name="when" value="arrival" {{ 'checked' if iso.rv.when == 'arrival' }} /> As soon as the alert arrives, before Ardea investigates it <span class="set-help d-inline">(fastest: for alerts you always want stopped, such as ransomware)</span></label>
+		<div class="set-grid mt-2">
+			<div class="set-field set-wide"><span class="set-label">Only when Ardea's verdict is</span>
+				<div class="set-multi">{% for v in ("True Positive", "Needs Human Review", "Benign Positive", "False Positive") %}<label class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="verdicts" value="{{ v }}" {{ 'checked' if v in iso.rv.verdicts }} /> {{ v }}</label>{% endfor %}</div>
+				<p class="set-help">Usually only True Positive: a real attack.</p></div>
+			<div class="set-field"><label class="set-label" for="ir-conf">And Ardea is at least this sure (%)</label>
+				<input class="form-control" type="number" id="ir-conf" name="min_confidence" min="0" max="100" value="{{ iso.rv.get('min_confidence', '') }}" placeholder="0" /></div>
+		</div>
+
+		<h3 class="set-step"><span>2</span> Which alerts</h3>
+		<div class="set-grid">
+			<div class="set-field"><label class="set-label" for="ir-sev">Severity of the Elastic rule</label>
+				<select class="form-select" id="ir-sev" name="min_severity">{% for v, label in sev_names.items() %}<option value="{{ v }}" {{ 'selected' if (iso.rv.get('min_severity') or '') == v }}>{{ label }}</option>{% endfor %}</select></div>
+			<div class="set-field set-wide"><label class="set-label" for="ir-rules">Only alerts from these Elastic rules <span class="set-opt">optional</span></label>
+				<textarea class="form-control set-lines" id="ir-rules" name="rule_names" rows="3" spellcheck="false" placeholder="Ransomware - Detected - Elastic Defend&#10;Malware - Prevented*">{{ iso.rv.get('rule_names', '') }}</textarea>
+				<p class="set-help">One rule name per line, exactly as in Kibana. * matches anything. Empty = every rule.</p></div>
+			<div class="set-field set-wide"><label class="set-label" for="ir-hosts">Only these machines <span class="set-opt">optional</span></label>
+				<textarea class="form-control set-lines" id="ir-hosts" name="hosts" rows="2" spellcheck="false" placeholder="ws-*&#10;laptop-*">{{ iso.rv.get('hosts', '') }}</textarea>
+				<p class="set-help">One name per line, * matches anything. Empty = every machine (except the ones you never want isolated, below).</p></div>
+			{% if iso.siems | length > 1 %}
+			<div class="set-field set-wide"><span class="set-label">Only these SIEMs <span class="set-opt">optional</span></span>
+				<div class="set-multi">{% for s in iso.siems %}<label class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="siems" value="{{ s.id }}" {{ 'checked' if s.id in iso.rv.siems }} /> {{ s.name }}</label>{% endfor %}</div>
+				<p class="set-help">None ticked = every SIEM.</p></div>
+			{% endif %}
+		</div>
+		<p class="set-help">Saving a rule makes it look only at alerts collected from then on, so an old alert never isolates a machine.</p>
+		{% call save_bar("Save rule") %}<a class="btn btn-outline-light" href="/admin/settings/siems#isolation">Cancel</a>{% endcall %}
+	</form>
+	{% if r %}
+	<form method="post" action="/admin/settings/isolation/rules/{{ r.id }}/delete" class="set-delete">
+		<input type="hidden" name="csrf_token" value="{{ g.user.csrf_token }}" />
+		<button type="submit" class="btn btn-outline-danger btn-sm">Remove this rule</button>
+	</form>
+	{% endif %}
+</div></div>
+{% endif %}
+
+<div class="card shadow-sm mb-3"><div class="card-body">
+	<h3 class="h6 mb-2">Isolation rules {% if not iso.can_rules %}<span class="set-badge">Pro and MSP</span>{% endif %}</h3>
+	{% if not iso.can_rules %}
+	<p class="set-help mb-0">With Ardea Pro or MSP, choose which alerts isolate their machine by themselves: by Elastic rule, severity, Ardea's verdict, machine name and SIEM. Releasing machines on the <a href="/isolated">Isolated machines</a> page works in every edition.</p>
+	{% else %}
+	<form method="post" action="/admin/settings/isolation" class="set-form" autocomplete="off">
+		<input type="hidden" name="csrf_token" value="{{ g.user.csrf_token }}" />
+		<div class="set-grid">{% for st in iso.fields %}{{ field(st) }}{% endfor %}</div>
+		{% call save_bar("Save") %}{% endcall %}
+	</form>
+	{% if iso.recent %}<p class="set-help mt-2">Last 7 days: {% for k, label in (("done", "isolated"), ("practice", "would have been isolated (practice)"), ("skipped", "not isolated (limit or never-isolate list)"), ("failed", "failed")) if iso.recent.get(k) %}{{ iso.recent[k] }} {{ label }}{{ ", " if not loop.last }}{% endfor %}. <a href="/isolated">See them</a>.</p>{% endif %}
+	<table class="table table-sm set-siems mt-3">
+		<thead><tr><th>Rule</th><th>Isolates the machine when</th><th></th></tr></thead>
+		<tbody>
+		{% for r in iso.rules %}
+		<tr>
+			<td><strong>{{ r.name }}</strong>{% if not r.get('enabled', true) %} <span class="text-secondary">(off)</span>{% endif %}</td>
+			<td class="small">{% if r.when == "arrival" %}an alert arrives{% else %}Ardea says {{ (r.verdicts or ["True Positive"]) | join(" or ") }}{% if r.min_confidence %} ({{ r.min_confidence }}% sure or more){% endif %}{% endif %}{% if r.min_severity %}, severity {{ r.min_severity }} or higher{% endif %}{% if r.rule_names %}, from {{ r.rule_names | length }} rule{{ 's' if r.rule_names | length != 1 }} ({{ r.rule_names[:2] | join(", ") }}{{ "…" if r.rule_names | length > 2 }}){% endif %}{% if r.hosts %}, on {{ r.hosts | join(", ") }}{% endif %}{% if r.siems %}, SIEM {{ r.siems | join(", ") }}{% endif %}</td>
+			<td class="set-row-actions"><a class="btn btn-outline-light btn-sm" href="/admin/settings/siems?irule={{ r.id }}#irule">Change</a></td>
+		</tr>
+		{% else %}
+		<tr><td colspan="3" class="set-help">No rule yet.</td></tr>
+		{% endfor %}
+		</tbody>
+	</table>
+	<a class="btn btn-primary btn-sm" href="/admin/settings/siems?irule=new#irule">New isolation rule</a>
+	{% endif %}
+</div></div>

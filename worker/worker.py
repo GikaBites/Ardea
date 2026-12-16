@@ -25,6 +25,7 @@ import digest
 import elastic
 import flood
 import health
+import isolation
 import licensing
 import notifier
 import packs
@@ -345,6 +346,7 @@ def run_tasks():
             licensing.sync(conn)
             HEARTBEAT.touch()
             settings_tests.run_pending(conn)
+            isolation.tick(conn)                 # isolate / release requests and isolation rules
             busy = False
             if licensing.has("ask") and llm_ready(probe):
                 _hard_limit(ask.MAX_SECONDS + 300)
@@ -396,6 +398,7 @@ def run_worker():
                 described = True
             if not tasks_elsewhere:
                 settings_tests.run_pending(conn)
+                isolation.tick(conn)             # isolate / release requests and isolation rules
             packs.tick(conn)                     # playbook pack: uploads, daily update (Pro / MSP)
             if not checked:
                 db.ensure_schema(conn)

@@ -1050,9 +1050,11 @@ def alert_feedback(alert_id):
 
 from pro import bp as pro_blueprint  # noqa: E402  (Insights, CSV export, re-triage, MSP usage)
 from settings_admin import bp as settings_blueprint  # noqa: E402  (Settings page)
+from isolation import bp as isolation_blueprint  # noqa: E402  (Isolated machines page)
 
 app.register_blueprint(pro_blueprint)
 app.register_blueprint(settings_blueprint)
+app.register_blueprint(isolation_blueprint)
 
 
 if __name__ == "__main__":
