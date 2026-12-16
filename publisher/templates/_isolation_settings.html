@@ -37,7 +37,7 @@
 		<p class="set-help">This is the only key that lets Ardea change something, and only this: isolate and release machines. Ardea's other keys stay read-only.</p>
 		<ol class="set-howto">
 			<li>In that Kibana, open <b>Stack Management → Roles → Create role</b>. Name it <code>ardea-isolation</code>.</li>
-			<li>Under <b>Kibana</b>, click <b>Assign to space</b>, choose the space, and under <b>Security</b> choose <b>Customize</b>: set <b>Security</b> to <b>Read</b>, then switch on <b>Endpoint List: Read</b>, <b>Host Isolation: All</b> and <b>Response Actions History: Read</b>. Leave the Elasticsearch part empty. Save.</li>
+			<li>Under <b>Kibana</b>, click <b>Assign to space</b>, choose the space, and under <b>Security</b> choose <b>Customize</b>: set <b>Security</b> to <b>Read</b>, then switch on <b>Endpoint List: Read</b>, <b>Host Isolation: All</b> and <b>Response Actions History: Read</b>. Under <b>Elasticsearch → Cluster privileges</b>, add only <code>manage_own_api_key</code> (so this user can make its own key). Save.</li>
 			<li>Open <b>Stack Management → Users → Create user</b>: user name <code>ardea-isolation</code>, a long password, role <code>ardea-isolation</code>.</li>
 			<li>Sign in to Kibana as <code>ardea-isolation</code>, open <b>Stack Management → API keys → Create API key</b>, name it <code>ardea-isolation</code>, and copy the <b>Encoded</b> key into the box below.</li>
 		</ol>

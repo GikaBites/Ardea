@@ -786,7 +786,8 @@ add a key for it: without one, Ardea stays read-only.
    can be one of your SIEMs, or a cluster that is not a SIEM in Ardea at all: for example agents enrolled in an
    Elastic Cloud cluster whose logs go to a self-hosted SIEM. Tick the SIEMs whose machines it manages. The page
    shows how to create the key: a Kibana role with **Endpoint List: Read**, **Host Isolation: All** and
-   **Response Actions History: Read**, a user with that role, and an API key made by that user. Click **Test**.
+   **Response Actions History: Read** (plus the cluster privilege `manage_own_api_key`, so the user can make its
+   own key), a user with that role, and an API key made by that user. Click **Test**.
 2. **Isolation rules** (Pro and MSP). Each rule says when a machine is isolated: as soon as an alert arrives
    (for example ransomware alerts), or after Ardea's verdict (for example True Positive, at least 80% sure). It
    can be limited by Elastic rule name, the rule's severity, machine names and SIEMs.
