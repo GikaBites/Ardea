@@ -188,45 +188,87 @@ def machine_for_alert(conn, fleets, alert) -> tuple[dict | None, str]:
     return rows[0], ""
 
 
-def isolate_from_alert(alert_id: str, comment: str):
-    """POST /api/alerts/<id>/isolate (the alert's access was checked by the caller)."""
+def _alert_machine(conn, alert_id: str):
+    """(machine row or None, problem) for the machine an alert is about, as this user may see it."""
+    alert = conn.execute("SELECT alert_id, siem, host_name, agent_id FROM alerts WHERE alert_id = %s",
+                         (alert_id,)).fetchone()
+    if alert is None:
+        abort(404)
+    alert = dict(alert)
+    if alert["siem"] is None:
+        first = conn.execute("SELECT id FROM siems ORDER BY position, id LIMIT 1").fetchone()
+        alert["siem"] = first["id"] if first else None
+    machine, problem = machine_for_alert(conn, visible_fleets(g.user, _fleets(conn)), alert)
+    return machine, problem, alert
+
+
+def _on_its_way(conn, machine):
+    row = conn.execute("""SELECT action FROM isolation_actions WHERE fleet = %s AND agent_id = %s AND status = ANY(%s)
+                          ORDER BY id DESC LIMIT 1""", (machine["fleet"], machine["agent_id"], list(ACTIVE))).fetchone()
+    return row["action"] if row else None
+
+
+def machine_state(alert_id: str):
+    """GET /api/alerts/<id>/machine: which button the alert shows. state is isolated, not_isolated,
+    isolating, releasing or unknown (no Fleet connection or machine found; problem says why)."""
     if not _can_act():
         abort(403)
-    if not comment:
+    with _connect() as conn:
+        machine, problem, _ = _alert_machine(conn, alert_id)
+        if machine is None:
+            return jsonify(state="unknown", problem=problem)
+        busy = _on_its_way(conn, machine)
+    name = machine["host_name"] or machine["agent_id"]
+    if busy:
+        return jsonify(state="isolating" if busy == "isolate" else "releasing", host=name)
+    return jsonify(state="isolated" if machine["isolated"] else "not_isolated", host=name)
+
+
+def act_from_alert(alert_id: str, action: str, comment: str):
+    """POST /api/alerts/<id>/isolate or /release (the alert's access was checked by the caller)."""
+    if not _can_act():
+        abort(403)
+    if action == "isolate" and not comment:
         return jsonify(error="Write why you isolate the machine."), 400
     with _connect() as conn:
-        alert = conn.execute("SELECT alert_id, siem, host_name, agent_id FROM alerts WHERE alert_id = %s",
-                             (alert_id,)).fetchone()
-        if alert is None:
-            abort(404)
-        alert = dict(alert)
-        if alert["siem"] is None:
-            first = conn.execute("SELECT id FROM siems ORDER BY position, id LIMIT 1").fetchone()
-            alert["siem"] = first["id"] if first else None
-        machine, problem = machine_for_alert(conn, visible_fleets(g.user, _fleets(conn)), alert)
+        machine, problem, alert = _alert_machine(conn, alert_id)
         if machine is None:
             return jsonify(error=problem), 409
         name = machine["host_name"] or machine["agent_id"]
-        if machine["isolated"]:
+        if action == "isolate" and machine["isolated"]:
             return jsonify(error=f"{name} is already isolated."), 409
-        busy = conn.execute("""SELECT 1 FROM isolation_actions WHERE fleet = %s AND agent_id = %s AND status = ANY(%s)
-                               LIMIT 1""", (machine["fleet"], machine["agent_id"], list(ACTIVE))).fetchone()
-        if busy:
+        if action == "release" and not machine["isolated"]:
+            return jsonify(error=f"{name} is not isolated."), 409
+        if _on_its_way(conn, machine):
             return jsonify(error=f"Something is already on its way for {name}. Wait a minute."), 409
         conn.execute("""INSERT INTO isolation_actions (fleet, agent_id, host_name, siem, action, source, alert_id,
                                                        comment, requested_by)
-                        VALUES (%s, %s, %s, %s, 'isolate', 'person', %s, %s, %s)""",
-                     (machine["fleet"], machine["agent_id"], machine["host_name"], alert["siem"], alert_id, comment,
-                      g.user["username"]))
-    auth.audit(g.user["username"], "machine_isolate", target=name, detail=f"{alert_id[:120]}: {comment}")
+                        VALUES (%s, %s, %s, %s, %s, 'person', %s, %s, %s)""",
+                     (machine["fleet"], machine["agent_id"], machine["host_name"], alert["siem"], action, alert_id,
+                      comment or None, g.user["username"]))
+    auth.audit(g.user["username"], f"machine_{action}", target=name, detail=f"{alert_id[:120]}: {comment}")
     return jsonify(ok=True, host=name)
+
+
+@bp.get("/api/alerts/<alert_id>/machine")
+def alert_machine(alert_id):
+    import app as main
+    main.require_alert_access(alert_id)
+    return machine_state(alert_id)
 
 
 @bp.post("/api/alerts/<alert_id>/isolate")
 def alert_isolate(alert_id):
     import app as main
     main.require_alert_access(alert_id)
-    return isolate_from_alert(alert_id, _comment(request.get_json(silent=True) or {}))
+    return act_from_alert(alert_id, "isolate", _comment(request.get_json(silent=True) or {}))
+
+
+@bp.post("/api/alerts/<alert_id>/release")
+def alert_release(alert_id):
+    import app as main
+    main.require_alert_access(alert_id)
+    return act_from_alert(alert_id, "release", _comment(request.get_json(silent=True) or {}))
 
 
 @bp.post("/isolated/refresh")

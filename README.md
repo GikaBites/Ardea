@@ -800,7 +800,8 @@ alerts collected after it was saved, and never at an alert older than 24 hours.
 **The Isolated machines page** (every edition) lists every isolated machine, including ones isolated directly
 in Elastic, who isolated it and why, with a **Release** button (analysts and admins) and the history. You can
 also isolate a machine by hand there, or with **Isolate this machine…** on an alert (analysts and admins, with a
-reason; the machine is found by the alert's agent ID or host name). The list is read from Elastic every 5 minutes, or at once with
+reason; the machine is found by the alert's agent ID or host name). When that machine is already isolated, the
+alert shows **Release this machine…** instead, and while a request is on its way it says so. The list is read from Elastic every 5 minutes, or at once with
 **Refresh from Elastic**. Every isolate and release is written to the comment of the Elastic response action and
 to Ardea's audit log.
 
