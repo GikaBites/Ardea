@@ -232,3 +232,28 @@ def test_isolate_button_hidden_for_viewers_and_without_fleet(clean):
     v = login("set.viewer")
     assert '"canIsolate": false' in v.get("/", base_url=BASE).get_data(as_text=True)
     assert _json(v, "/api/alerts/hq:iso5/isolate", {"comment": "x"}).status_code == 403
+
+
+def test_alert_button_follows_the_machine_and_releases(clean):
+    _isolated_machine()                                    # ws-17 isolated, ws-18 not
+    c = login("set.analyst")
+    _alert("hq:iso6", "ws-17")
+    _alert("hq:iso7", "ws-18")
+    _alert("hq:iso8", "nowhere")
+    assert c.get("/api/alerts/hq:iso6/machine", base_url=BASE).get_json() == {"state": "isolated", "host": "ws-17"}
+    assert c.get("/api/alerts/hq:iso7/machine", base_url=BASE).get_json()["state"] == "not_isolated"
+    unknown = c.get("/api/alerts/hq:iso8/machine", base_url=BASE).get_json()
+    assert unknown["state"] == "unknown" and "no machine" in unknown["problem"]
+    assert "not isolated" in _json(c, "/api/alerts/hq:iso7/release", {"comment": ""}).get_json()["error"]
+    r = _json(c, "/api/alerts/hq:iso6/release", {"comment": ""})          # a reason is optional to release
+    assert r.status_code == 200 and r.get_json()["host"] == "ws-17"
+    with get_connection() as conn:
+        a = conn.execute("SELECT * FROM isolation_actions WHERE source = 'person'").fetchone()
+    assert (a["action"], a["agent_id"], a["alert_id"], a["comment"]) == ("release", "agent-1", "hq:iso6", None)
+    assert c.get("/api/alerts/hq:iso6/machine", base_url=BASE).get_json()["state"] == "releasing"
+    _json(c, "/api/alerts/hq:iso7/isolate", {"comment": "Ransomware"})
+    assert c.get("/api/alerts/hq:iso7/machine", base_url=BASE).get_json()["state"] == "isolating"
+    v = login("set.viewer")
+    assert v.get("/api/alerts/hq:iso6/machine", base_url=BASE).status_code == 403
+    assert _json(v, "/api/alerts/hq:iso6/release", {}).status_code == 403
+    assert c.get("/api/alerts/hq:nothere/machine", base_url=BASE).status_code == 404

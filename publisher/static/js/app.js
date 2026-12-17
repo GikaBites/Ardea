@@ -241,11 +241,13 @@
 			actions.appendChild(btn);
 			actions.appendChild(el("span", "ar-feedback__status"));
 		}
-		if (state.canIsolate && alert.hostname) {     // cut the machine off the network (Elastic Defend)
+		if (state.canIsolate && alert.hostname) {     // isolate or release the machine (Elastic Defend)
 			const btn = el("button", "ar-button ar-button--danger", "Isolate this machine…");
 			btn.type = "button";
-			btn.title = `Cut ${alert.hostname} off the network with Elastic Defend. It can still talk to Elastic.`;
 			btn.dataset.isolateOpen = alert.alert_id;
+			btn.dataset.host = alert.hostname;
+			btn.dataset.action = "isolate";
+			btn.title = `Cut ${alert.hostname} off the network with Elastic Defend. It can still talk to Elastic.`;
 			actions.appendChild(btn);
 		}
 		if (actions.childElementCount) body.appendChild(actions);
@@ -253,13 +255,10 @@
 			const form = el("form", "ar-isolate");
 			form.dataset.isolateFor = alert.alert_id;
 			form.hidden = true;
-			form.appendChild(el("span", "ar-feedback__label", `Isolate ${alert.hostname}? It loses its network, except for Elastic.`));
+			form.appendChild(el("span", "ar-feedback__label"));
 			const why = el("input", "form-control form-control-sm");
 			why.name = "comment";
 			why.maxLength = 300;
-			why.required = true;
-			why.placeholder = "Why (required)";
-			why.setAttribute("aria-label", "Why you isolate this machine");
 			form.appendChild(why);
 			const go = el("button", "ar-button ar-button--danger", "Isolate");
 			go.type = "submit";
@@ -712,15 +711,80 @@
 		btn.disabled = false;
 	}
 
+	// The button follows the machine: Isolate when it is connected, Release when it is isolated
+	// (by Ardea or directly in Elastic), and a waiting note while a request is on its way.
+	const MACHINE_BUTTON = {
+		not_isolated: ["isolate", "Isolate this machine…"],
+		unknown: ["isolate", "Isolate this machine…"],
+		isolated: ["release", "Release this machine…"],
+		isolating: ["", "Isolation on its way…"],
+		releasing: ["", "Release on its way…"],
+	};
+
+	function showMachineState(row, data) {
+		const btn = row.querySelector("[data-isolate-open]");
+		if (!btn) return;
+		const [action, text] = MACHINE_BUTTON[data.state] || MACHINE_BUTTON.unknown;
+		const host = btn.dataset.host;
+		btn.textContent = text;
+		btn.dataset.action = action;
+		btn.disabled = !action;
+		btn.classList.toggle("ar-button--danger", action === "isolate");
+		btn.title = action === "release" ? `${host} is isolated. Give it its network back.`
+			: action === "isolate" ? (data.problem || `Cut ${host} off the network with Elastic Defend. It can still talk to Elastic.`)
+			: "Elastic Defend is working on it. This changes by itself in a minute or two.";
+		if (!action) {
+			const form = row.querySelector("[data-isolate-for]");
+			if (form) form.hidden = true;
+		}
+		window.clearTimeout(row._machineTimer);
+		if (!action) row._machineTimer = window.setTimeout(() => void loadMachineState(row), 20000);
+	}
+
+	async function loadMachineState(row) {
+		if (!row.isConnected || !row.open || !row.querySelector("[data-isolate-open]")) return;
+		try {
+			const r = await fetch(`/api/alerts/${encodeURIComponent(row.dataset.alertId)}/machine`);
+			if (sessionEnded(r) || !r.ok) return;
+			showMachineState(row, await r.json());
+		} catch {
+			// keep the button as it is
+		}
+	}
+
+	function openMachineForm(btn) {
+		const form = btn.closest(".ar-alert")?.querySelector("[data-isolate-for]");
+		if (!form) return;
+		const release = btn.dataset.action === "release";
+		const host = btn.dataset.host;
+		form.dataset.action = btn.dataset.action;
+		form.querySelector(".ar-feedback__label").textContent = release
+			? `Release ${host}? It gets its network back.` : `Isolate ${host}? It loses its network, except for Elastic.`;
+		const why = form.elements.comment;
+		why.disabled = false;
+		why.value = "";
+		why.required = !release;
+		why.placeholder = release ? "Why (optional)" : "Why (required)";
+		why.setAttribute("aria-label", release ? "Why you release this machine" : "Why you isolate this machine");
+		const go = form.querySelector("button[type=submit]");
+		go.textContent = release ? "Release" : "Isolate";
+		go.disabled = false;
+		go.classList.toggle("ar-button--danger", !release);
+		form.querySelector(".ar-feedback__status").textContent = "";
+		form.hidden = false;
+		why.focus();
+	}
+
 	async function sendIsolate(form) {
 		const status = form.querySelector(".ar-feedback__status");
 		const go = form.querySelector("button[type=submit]");
+		const release = form.dataset.action === "release";
 		const comment = form.elements.comment.value.trim();
-		if (!comment) { status.textContent = "Write why first."; return; }
+		if (!comment && !release) { status.textContent = "Write why first."; return; }
 		go.disabled = true;
 		status.textContent = "Sending…";
 		try {
-			const r = await fetch(`/api/alerts/${encodeURIComponent(form.dataset.isolateFor)}/isolate`, {
+			const r = await fetch(`/api/alerts/${encodeURIComponent(form.dataset.isolateFor)}/${release ? "release" : "isolate"}`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
 				body: JSON.stringify({ comment }),
@@ -728,8 +792,12 @@
 			if (sessionEnded(r)) return;
 			const data = await r.json().catch(() => ({}));
 			if (r.ok) {
-				status.textContent = `Isolation of ${data.host} requested. Follow it on the Isolated page.`;
+				status.textContent = release ? `Release of ${data.host} requested.`
+					: `Isolation of ${data.host} requested. Follow it on the Isolated page.`;
 				form.elements.comment.disabled = true;
+				const row = form.closest(".ar-alert");
+				if (row) showMachineState(row, { state: release ? "releasing" : "isolating" });
+				form.hidden = false;
 				return;
 			}
 			status.textContent = data.error || `Error ${r.status}`;
@@ -738,6 +806,11 @@
 		}
 		go.disabled = false;
 	}
+
+	list.addEventListener("toggle", (event) => {        // opening an alert checks its machine
+		const row = event.target;
+		if (row.matches?.(".ar-alert") && row.open) void loadMachineState(row);
+	}, true);
 
 	list.addEventListener("submit", (event) => {
 		const form = event.target.closest("[data-isolate-for]");
@@ -758,8 +831,7 @@
 		if (retriageBtn) void sendRetriage(retriageBtn);
 		const isoOpen = event.target.closest("[data-isolate-open]");
 		if (isoOpen) {
-			const form = isoOpen.closest(".ar-alert")?.querySelector("[data-isolate-for]");
-			if (form) { form.hidden = false; form.elements.comment.focus(); }
+			if (!isoOpen.disabled) openMachineForm(isoOpen);
 		}
 		const isoCancel = event.target.closest("[data-isolate-cancel]");
 		if (isoCancel) isoCancel.closest("[data-isolate-for]").hidden = true;
