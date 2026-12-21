@@ -37,6 +37,20 @@ Ardea investigates the five alerts one by one: about **1 minute each with a GPU,
 CPU**. Open an alert to see the verdict, the evidence it cites and, under **Investigation trail**, every
 query the model ran and every answer it gave.
 
+## Run it in your browser
+
+No Docker, or not enough memory? Run the whole lab in GitHub Codespaces, on a GitHub-hosted machine in your
+own GitHub account:
+
+1. [Open the lab in GitHub Codespaces](https://codespaces.new/GikaBites/Ardea?devcontainer_path=.devcontainer%2Flab%2Fdevcontainer.json). Pick the **4-core** machine (16 GB) and click **Create codespace**.
+2. Wait about 10 minutes while it starts Elastic, Kibana, the AI model and Ardea. The terminal shows the progress
+   and, at the end, Ardea's admin password (also in `/tmp/ardea-lab-start.log`).
+3. Open the **Ports** tab: port **8080** is Ardea, port **5601** is Kibana.
+
+Each investigation takes 10-20 minutes on the codespace's CPU, so the five verdicts arrive over about an hour.
+GitHub's free plan includes enough Codespaces hours for several lab runs a month. **Stop or delete the codespace**
+at https://github.com/codespaces when you are done, so it does not use your hours.
+
 ## The five scenarios
 
 | Alert | What really happened | What a careful analyst would say |

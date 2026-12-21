@@ -1,0 +1,18 @@
+// Ardea home SOC lab in GitHub Codespaces: Elastic, Kibana, a local AI model and Ardea, in your browser.
+// Five simulated attacks are written into Elastic and Ardea investigates them one by one.
+// Needs a 4-core machine (16 GB memory). The first start takes about 10 minutes; each investigation
+// then takes 10-20 minutes on the CPU. Open the Ports tab for Ardea (8080) and Kibana (5601).
+{
+  "name": "Ardea home SOC lab",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "hostRequirements": { "cpus": 4, "memory": "16gb", "storage": "32gb" },
+  "postStartCommand": "cd lab && COMPOSE_FILE=docker-compose.yml:../.devcontainer/lab/lab-port.yml ./start.sh 2>&1 | tee /tmp/ardea-lab-start.log",
+  "forwardPorts": [8080, 5601],
+  "portsAttributes": {
+    "8080": { "label": "Ardea (user admin, password in the start log)", "onAutoForward": "notify" },
+    "5601": { "label": "Kibana (user elastic, password ardea-lab)", "onAutoForward": "silent" }
+  }
+}

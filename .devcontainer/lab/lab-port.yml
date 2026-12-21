@@ -1,0 +1,6 @@
+# Used only by the Codespaces lab (.devcontainer/lab/devcontainer.json): makes Ardea's web console reachable
+# on port 8080, which Codespaces then opens in your browser over its own HTTPS link (as the demo does).
+services:
+  publisher:
+    ports:
+      - "127.0.0.1:8080:5000"
