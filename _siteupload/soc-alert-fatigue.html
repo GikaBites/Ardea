@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Alert fatigue in a small SOC: a practical plan · Ardea</title>
+<link rel="canonical" href="https://ardeasecurity.com/soc-alert-fatigue">
+<meta name="description" content="What alert fatigue is, how to measure it and eight practical steps that cut the alert load for a small security team without hiding real attacks.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Ardea">
+<meta property="og:url" content="https://ardeasecurity.com/soc-alert-fatigue">
+<meta property="og:title" content="Alert fatigue: a practical plan for small security teams">
+<meta property="og:description" content="What alert fatigue is, how to measure it and eight practical steps that cut the alert load for a small security team without hiding real attacks.">
+<meta property="og:image" content="https://ardeasecurity.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"Alert fatigue in a small SOC: a practical plan","description":"What alert fatigue is, how to measure it and eight practical steps that cut the alert load for a small security team without hiding real attacks.","url":"https://ardeasecurity.com/soc-alert-fatigue","mainEntityOfPage":"https://ardeasecurity.com/soc-alert-fatigue","datePublished":"2026-12-02","dateModified":"2026-12-02","inLanguage":"en","image":"https://ardeasecurity.com/og.png","author":{"@type":"Organization","name":"Ardea","url":"https://ardeasecurity.com/"},"publisher":{"@type":"Organization","name":"Ardea","url":"https://ardeasecurity.com/","logo":{"@type":"ImageObject","url":"https://ardeasecurity.com/icon-512.png"}}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Ardea","item":"https://ardeasecurity.com/"},{"@type":"ListItem","position":2,"name":"Guides","item":"https://ardeasecurity.com/#guides"},{"@type":"ListItem","position":3,"name":"Alert fatigue","item":"https://ardeasecurity.com/soc-alert-fatigue"}]}]}</script>
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+:root { --bg:#f6f7fb; --surface:#fff; --ink:#10182b; --ink-2:#3f4a64; --muted:#687390; --line:#e1e5ef; --accent:#4757d6; --accent-soft:#eceffe; --warn-soft:#fff4e0; --warn:#8a4b00; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0b111c; --surface:#121b2c; --ink:#e7ecf7; --ink-2:#b3bdd3; --muted:#8994ae; --line:#223049; --accent:#8fa2ff; --accent-soft:rgba(143,162,255,.13); --warn-soft:rgba(245,160,74,.14); --warn:#f8bd7c; } }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--ink); font:400 17px/1.7 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing:antialiased }
+a { color:var(--accent) }
+.top { border-bottom:1px solid var(--line); background:var(--surface) }
+.top .wrap { display:flex; align-items:center; justify-content:space-between; padding-top:14px; padding-bottom:14px }
+.brand { display:flex; align-items:center; gap:10px; font:700 20px "Manrope", "Inter", sans-serif; color:var(--ink); text-decoration:none }
+.brand svg { width:28px; height:28px }
+.wrap { max-width:780px; margin:0 auto; padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)) }
+main { padding:48px 0 72px }
+h1, h2 { font-family:"Manrope", "Inter", sans-serif; letter-spacing:-0.015em; line-height:1.2 }
+h1 { font-size:2.2rem; margin:0 0 8px }
+h2 { font-size:1.25rem; margin:36px 0 8px }
+.meta { color:var(--muted); margin:0 0 28px }
+p, li { color:var(--ink-2) }
+ul { padding-left:1.2em }
+code { font:400 .88em "JetBrains Mono", ui-monospace, monospace; background:var(--accent-soft); padding:1px 5px; border-radius:5px; color:var(--ink) }
+.fill { background:var(--warn-soft); color:var(--warn); padding:1px 6px; border-radius:5px; font-weight:600 }
+.box { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:18px 22px; margin:20px 0 }
+footer { border-top:1px solid var(--line); color:var(--muted); font-size:.9rem; padding:24px 0 40px }
+footer .wrap { display:flex; flex-wrap:wrap; gap:8px 20px }
+
+.top nav { display:flex; gap:18px; font-size:.95rem }
+.top nav a { text-decoration:none }
+.crumbs { font-size:.9rem; color:var(--muted); margin:0 0 18px }
+.crumbs a { color:var(--muted) }
+h3 { font-family:"Manrope", "Inter", sans-serif; font-size:1.05rem; margin:24px 0 6px; color:var(--ink) }
+.lead { font-size:1.12rem }
+.box h2 { margin-top:0 }
+.btn { display:inline-block; background:var(--accent); color:#fff; text-decoration:none; font-weight:600; padding:10px 18px; border-radius:10px; margin:6px 12px 0 0 }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn { color:#0b111c } }
+.more { list-style:none; padding:0 }
+.more li { margin:6px 0 }
+table { border-collapse:collapse; width:100%; font-size:.95rem; margin:12px 0 }
+th, td { text-align:left; border-bottom:1px solid var(--line); padding:8px 10px 8px 0; vertical-align:top; color:var(--ink-2) }
+th { color:var(--ink) }
+.tablewrap { overflow-x:auto }
+pre { overflow-x:auto; font-size:.9rem; line-height:1.5; white-space:pre }
+pre code { background:none; padding:0; border-radius:0 }
+ol { padding-left:1.4em }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="/"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="sh" x1="0.15" y1="0" x2="0.85" y2="1"><stop offset="0" stop-color="#8b9dff"/><stop offset="1" stop-color="#3b4ab9"/></linearGradient></defs><path d="M50 4 L88 16 V46 C88 72,72 88,50 96 C28 88,12 72,12 46 V16 Z" fill="url(#sh)"/><g fill="#fff"><path d="M49 81 C 37 70, 29 55, 25 36 C 37 46, 46 60, 49 81 Z" opacity=".7"/><path d="M51 81 C 63 70, 71 55, 75 36 C 63 46, 54 60, 51 81 Z" opacity=".7"/><path d="M50 14 C 58.5 30, 60.5 48, 56.5 60 L 52.4 57.6 L 55 64.6 C 53.8 70.5, 52 75.5, 50 82 C 41 60, 41.5 34, 50 14 Z"/></g></svg>Ardea</a><nav aria-label="Main"><a href="/#how">How it works</a><a href="/#pricing">Pricing</a><a href="/#install">Install</a></nav></div></header>
+<main><div class="wrap">
+<p class="crumbs"><a href="/">Ardea</a> › <a href="/#guides">Guides</a> › Alert fatigue</p>
+<article>
+<h1>Alert fatigue in a small SOC: a practical plan</h1>
+<p class="meta">Guide · Updated 2 December 2026</p>
+<p class="lead">Alert fatigue is what happens when a team sees so many alerts that it stops looking at them carefully. Real attacks then get closed with the noise, or wait in the queue until it is too late. This guide is a plan for a small team, one to five people, to get the load back under control.</p>
+
+<h2>Why it matters</h2>
+<p>Most alerts in a typical security tool are harmless: backup jobs, admin tools, software updates. After a few hundred of those, people start closing alerts by their title, without opening them. That habit is the real danger. An attacker who uses the same tools as your admins looks exactly like the noise, and the one alert that mattered gets the same two-second glance as the rest.</p>
+<p>Alert fatigue is not a sign of a lazy team. It is a sign that the work is set up so that careful work is impossible.</p>
+
+<h2>Measure first</h2>
+<p>Before you change anything, write down a few numbers for the last 30 days. They tell you where to start, and later they show whether the changes helped.</p>
+<ul>
+<li><b>Alerts per day</b>, and how many of them a person actually opened.</li>
+<li><b>The ten rules that fire most often.</b> In most teams a handful of rules cause most of the alerts.</li>
+<li><b>How alerts were closed</b>: real, harmless, or rule mistake.</li>
+<li><b>How long the most serious alerts waited</b> before someone looked at them.</li>
+</ul>
+<p>In Elastic Security, the Alerts page can group alerts by rule name, and a short query over the alerts index gives you the same numbers per day.</p>
+
+<h2>Eight steps that make a difference</h2>
+<h3>1. Work most urgent first</h3>
+<p>Sort by risk score or severity, not by time. Give extra weight to alerts about stolen passwords, movement between computers, mass file changes and large uploads. So that low alerts are not forgotten, let them rise slowly the longer they wait.</p>
+<h3>2. Treat a burst as one problem</h3>
+<p>When one rule fires on fifty computers with the same program, it is almost always one cause: a software rollout, a new admin tool, a scanner. Look closely at a few of them. If they are all the same, handle the rest together.</p>
+<h3>3. Tune the noisiest rules</h3>
+<p>Take the top three rules from your list and look for patterns that are always harmless. Add narrow exceptions for those. Our guide on <a href="/reduce-false-positives-elastic-security">reducing false positives</a> explains how to do that safely.</p>
+<h3>4. Switch off rules that do not apply</h3>
+<p>Rules for a platform you do not run, or for software you do not have, only add noise. Turn them off and write down why.</p>
+<h3>5. Set a response time per severity</h3>
+<p>Agree how fast each severity must get a first look, for example one hour for critical and one working day for low. A clear target lets the team stop worrying about the low alerts while the critical ones are handled.</p>
+<h3>6. Watch for silence</h3>
+<p>A quiet day is not always a good day. If a data source stops sending logs, its rules stop firing, and nobody notices. Check every day that each important source sent events recently.</p>
+<h3>7. Hand over in writing</h3>
+<p>At the end of each shift or day, write a short list: what is still open, what needs a person, and what changed. It stops alerts from falling between two people.</p>
+<h3>8. Write down what you know about your network</h3>
+<p>Where the backup scripts live, how service accounts are named, which subnet the scanner uses. One short shared list makes every decision faster, especially for new team members.</p>
+
+<h2>Let software take the first look</h2>
+<p>Most of the time spent on an alert goes on the same steps: read the rule, look at the process tree, check if it happened before, look for related alerts. The <a href="/elastic-security-alert-triage">triage routine</a> is the same every time, which makes it a good job for software, as long as a person still gets anything uncertain or high-impact.</p>
+
+<h2>How Ardea helps</h2>
+<p><a href="/">Ardea</a> runs on your own server next to Elastic Security and puts several of these steps into practice:</p>
+<ul>
+<li><b>Most urgent first</b>: alerts are worked in order of risk score, with extra weight for high-impact tactics, and waiting alerts slowly move up.</li>
+<li><b>Bursts</b>: it investigates the first few alerts of a burst and reuses the verdict for the rest. A true positive is never reused.</li>
+<li><b>First look on every alert</b>: a local AI model investigates with read-only queries and writes a verdict that cites its evidence. Only clearly routine alerts are closed. Credential access and lateral movement always go to a person.</li>
+<li><b>In the Pro edition</b>: response deadlines per severity with overdue warnings, a warning when a data source goes quiet, a daily handover summary, and rule-tuning advice for patterns that are always harmless.</li>
+</ul>
+<p>The Community edition is free. Whatever tool you use, the goal is the same: fewer alerts that do not need a person, so the ones that do get a careful look.</p>
+</article>
+<div class="box">
+<h2>Try Ardea</h2>
+<p>Ardea is free software for your own server. A local AI model takes the first look at every Elastic Security alert, closes the routine ones with evidence, and sends anything uncertain to a person.</p>
+<a class="btn" href="/#install">How to install</a><a href="/#demo">Try the demo first</a>
+</div>
+<h2>More guides</h2>
+<ul class="more">
+<li><a href="/elastic-security-alert-triage">How to triage Elastic Security alerts</a></li>
+<li><a href="/reduce-false-positives-elastic-security">How to reduce false positives in Elastic Security</a></li>
+<li><a href="/local-llm-alert-triage">Local LLM alert triage: models, hardware and safety</a></li>
+<li><a href="/ai-triage-free-elastic-licence">AI alert triage on the free Elastic licence</a></li>
+<li><a href="/elastic-read-only-api-key">How to create a read-only Elastic API key</a></li>
+<li><a href="/nis2-incident-reporting-siem">NIS2 incident reporting with a SIEM</a></li>
+</ul>
+</div></main>
+<footer><div class="wrap"><span>© 2026 Ardea</span><a href="/">Home</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@ardeasecurity.com">support@ardeasecurity.com</a></div></footer>
+</body>
+</html>

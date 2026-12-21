@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Privacy · Ardea</title>
+<link rel="canonical" href="https://ardeasecurity.com/privacy">
+<meta name="description" content="How Ardea handles personal data: website, purchases, licence check, backups, support and e-mail.">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+:root { --bg:#f6f7fb; --surface:#fff; --ink:#10182b; --ink-2:#3f4a64; --muted:#687390; --line:#e1e5ef; --accent:#4757d6; --accent-soft:#eceffe; --warn-soft:#fff4e0; --warn:#8a4b00; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0b111c; --surface:#121b2c; --ink:#e7ecf7; --ink-2:#b3bdd3; --muted:#8994ae; --line:#223049; --accent:#8fa2ff; --accent-soft:rgba(143,162,255,.13); --warn-soft:rgba(245,160,74,.14); --warn:#f8bd7c; } }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--ink); font:400 17px/1.7 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing:antialiased }
+a { color:var(--accent) }
+.top { border-bottom:1px solid var(--line); background:var(--surface) }
+.top .wrap { display:flex; align-items:center; justify-content:space-between; padding-top:14px; padding-bottom:14px }
+.brand { display:flex; align-items:center; gap:10px; font:700 20px "Manrope", "Inter", sans-serif; color:var(--ink); text-decoration:none }
+.brand svg { width:28px; height:28px }
+.wrap { max-width:780px; margin:0 auto; padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)) }
+main { padding:48px 0 72px }
+h1, h2 { font-family:"Manrope", "Inter", sans-serif; letter-spacing:-0.015em; line-height:1.2 }
+h1 { font-size:2.2rem; margin:0 0 8px }
+h2 { font-size:1.25rem; margin:36px 0 8px }
+.meta { color:var(--muted); margin:0 0 28px }
+p, li { color:var(--ink-2) }
+ul { padding-left:1.2em }
+code { font:400 .88em "JetBrains Mono", ui-monospace, monospace; background:var(--accent-soft); padding:1px 5px; border-radius:5px; color:var(--ink) }
+.fill { background:var(--warn-soft); color:var(--warn); padding:1px 6px; border-radius:5px; font-weight:600 }
+.box { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:18px 22px; margin:20px 0 }
+footer { border-top:1px solid var(--line); color:var(--muted); font-size:.9rem; padding:24px 0 40px }
+footer .wrap { display:flex; flex-wrap:wrap; gap:8px 20px }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="/"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="sh" x1="0.15" y1="0" x2="0.85" y2="1"><stop offset="0" stop-color="#8b9dff"/><stop offset="1" stop-color="#3b4ab9"/></linearGradient></defs><path d="M50 4 L88 16 V46 C88 72,72 88,50 96 C28 88,12 72,12 46 V16 Z" fill="url(#sh)"/><g fill="#fff"><path d="M49 81 C 37 70, 29 55, 25 36 C 37 46, 46 60, 49 81 Z" opacity=".7"/><path d="M51 81 C 63 70, 71 55, 75 36 C 63 46, 54 60, 51 81 Z" opacity=".7"/><path d="M50 14 C 58.5 30, 60.5 48, 56.5 60 L 52.4 57.6 L 55 64.6 C 53.8 70.5, 52 75.5, 50 82 C 41 60, 41.5 34, 50 14 Z"/></g></svg>Ardea</a><a href="/#pricing">Pricing</a></div></header>
+<main><div class="wrap">
+<h1>Privacy notice</h1>
+<p class="meta">Version 2026-11 · Ardea™ is operated by George Karantonas, trading as Ardea · <a href="mailto:support@ardeasecurity.com">support@ardeasecurity.com</a></p>
+<p>Ardea is software you run on your own servers. We built it so that your alerts, logs and verdicts never reach us. This notice explains the little personal data we do handle, and why.</p>
+<h2>This website</h2>
+<p>The site sets no cookies and has no forms or tracking. It is hosted by Cloudflare, which processes visitors' IP addresses to deliver the pages and protect them from abuse. We use Cloudflare Web Analytics, which counts visits without cookies and without identifying you.</p>
+<p>The videos on the home page are hosted on this site, like the pages. Nothing is loaded from YouTube or any other video service.</p>
+<h2>Buying Ardea Pro or MSP</h2>
+<p>Our reseller sells Ardea on our behalf as merchant of record. It collects your name, e-mail address, billing address and payment details, handles tax and invoices, and processes them under its own privacy policy. We receive your name, e-mail address, country and order details, so that we can provide your licence and support you.</p>
+<h2>The licence check</h2>
+<p>A paid installation contacts our reseller's licence server once a day with only its licence key and an installation name (for example "Ardea 3f9c2a1b7d10"). The free Community edition makes no such call. Apart from the optional install count below, Ardea sends no usage data, alerts, logs or verdicts to us or anyone else; integrations you configure (web search, notifications, your language model) send data only to the services you choose.</p>
+<h2>The install count (optional)</h2>
+<p>When you install Ardea with our installer for the first time, it asks if it may send one anonymous count, so we know someone installed it. The answer is No unless you type yes. If you say yes, it sends one message with three things: a random number made only for that message, the Ardea version and the edition (free or paid). It sends nothing about you, your server or your alerts. It is sent once, when the install finishes, and never again. Ardea itself never sends it.</p>
+<p>The count is received by a small program at Cloudflare. It keeps only those three things and the day they arrived. It does not keep your IP address. Cloudflare, like for this website, processes the IP address to deliver the message. We use the count only to see how many people install Ardea. The code of this program is public, in the <code>count</code> folder of the Ardea repository on GitHub.</p>
+<h2>Backups</h2>
+<p>Ardea saves a backup of its database every night. The backup is a file in the <code>backups</code> folder on your own server, next to Ardea. It stays there: Ardea never sends it to us or to anyone else, and we have no copy of it. Only you decide whether to copy it somewhere else. Because we never receive your backups, we cannot read them, and we cannot restore them for you.</p>
+<p>A backup holds everything Ardea stores, including the key that opens the passwords saved on the Settings page. Keep the <code>backups</code> folder as safe as the server itself.</p>
+<h2>Support bundles</h2>
+<p>If you ask us for help, we may ask you for a support bundle: one file with Ardea's logs, version numbers and health checks, made on your server with one command. Ardea removes passwords, keys and tokens from it before it is saved. You can open it and read it before you decide to send it. It can still contain details from your systems, such as computer names, user names and alert names. We use it only to answer your support request, and we delete it when your request is closed.</p>
+<h2>E-mail</h2>
+<p>When you write to us, we use your e-mail address and message to answer you, and keep the conversation for as long as you are a customer or the matter needs, and as tax law requires for anything related to an invoice.</p>
+<h2>Legal basis and your rights</h2>
+<p>We handle this data to deliver what you bought (contract), to meet tax and accounting duties (legal obligation), and to answer your questions and look at a support bundle you send us (legitimate interest). You can ask us for a copy of your data, to correct or delete it, or to object, at <a href="mailto:support@ardeasecurity.com">support@ardeasecurity.com</a>. You can also complain to the Office of the Commissioner for Personal Data Protection in Cyprus, or to the data protection authority where you live.</p>
+<h2>Changes</h2>
+<p>If this notice changes, the new version will be here with a new date.</p>
+</div></main>
+<footer><div class="wrap"><span>© 2026 Ardea</span><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@ardeasecurity.com">support@ardeasecurity.com</a></div></footer>
+</body>
+</html>
