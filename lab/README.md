@@ -43,6 +43,8 @@ No Docker, or not enough memory? Run the whole lab in GitHub Codespaces, on a Gi
 own GitHub account:
 
 1. [Open the lab in GitHub Codespaces](https://codespaces.new/GikaBites/Ardea?devcontainer_path=.devcontainer%2Flab%2Fdevcontainer.json). Pick the **4-core** machine (16 GB) and click **Create codespace**.
+   If the codespace opens the demo instead of the lab (the terminal says nothing about the lab), delete it and use
+   **Code → Codespaces → ⋯ → New with options**: choose **Ardea home SOC lab** and **4-core**, then **Create codespace**.
 2. Wait about 10 minutes while it starts Elastic, Kibana, the AI model and Ardea. A terminal shows the progress
    and ends with **LAB READY** and Ardea's admin password (or **LAB FAILED** and what to check). To see it again:
    `cat /tmp/ardea-lab-start.log`. To start it again by hand: `bash .devcontainer/lab/start-lab.sh`.
