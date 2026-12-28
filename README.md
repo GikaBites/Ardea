@@ -1152,6 +1152,7 @@ For development with live code changes:
 | Fetcher log: `[<id>] fetch failed` | That cluster is unreachable or its key is wrong. The other SIEMs keep being collected. |
 | Verdict *SIEM '<id>' is no longer configured* | The alert's SIEM was removed from `siems.json` (or disabled) before it was triaged. |
 | Each alert takes far longer than a few minutes | Check that Ollama keeps the model loaded (`ollama ps`) and that nothing else uses it at the same time. |
+| Verdict *Automated triage failed: ReadTimeout after 3 attempts* | The model needed longer than **Give up on one model answer after** (Settings → AI model, 900 seconds). On a server without a GPU, first set **Reasoning** to Off, then raise that limit if needed. Click **Investigate again** on the alert afterwards. |
 | Browser warns about the certificate | Install Caddy's root certificate on that machine (step 4), or use your own certificate. Check that the address you typed is in `ARDEA_SITE_ADDRESS`. |
 | Anything else, or you are not sure | Make a support bundle (`./support-bundle.sh`, see [Support bundle](#support-bundle)) and send it to support@ardeasecurity.com with a short description. |
 | Lost admin password | `docker compose exec publisher python manage.py reset-password admin` |

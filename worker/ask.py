@@ -16,7 +16,8 @@ import appsettings
 import config
 import elastic
 import siem_tools
-from agent import MAX_BAD_TOOL_CALLS, BadToolCall, Investigation, LLMUnavailable, _get, _parse_text_tool_calls, _truncate, _wrap
+from agent import (BAD_TOOL_CALL_HINT, MAX_BAD_TOOL_CALLS, BadToolCall, Investigation, LLMUnavailable, _get,
+                   _parse_text_tool_calls, _truncate, _wrap)
 from alert_context import build_context, neutralise
 
 log = logging.getLogger("ask")
@@ -139,6 +140,7 @@ The analyst's question: {question}"""}]
                 if bad_calls >= MAX_BAD_TOOL_CALLS:
                     content = ""
                     break
+                messages.append({"role": "user", "content": BAD_TOOL_CALL_HINT})
                 more_room = 4096
                 continue
             more_room = None

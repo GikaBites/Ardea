@@ -44,6 +44,9 @@ class BadToolCall(Exception):
 
 
 MAX_BAD_TOOL_CALLS = 3
+BAD_TOOL_CALL_HINT = ("Your last tool call was cut off and did not run. Keep tool calls short: never copy a long "
+                      "command line (for the alert's own command line, get_baseline takes the value ALERT). If the "
+                      "evidence above is enough, call finish_investigation.")
 
 
 def _is_bad_tool_call(exc: ResponseError) -> bool:
@@ -123,6 +126,9 @@ class Investigation:
         """Run one tool; returns the string shown to the model. Never raises."""
         t0 = time.monotonic()
         args = {k: v for k, v in (args or {}).items() if v not in (None, "")}
+        if (name == "get_baseline" and args.get("field") == "process.command_line"
+                and str(args.get("value", "")).strip().upper() == "ALERT" and self.ctx.get("command_line")):
+            args["value"] = self.ctx["command_line"]       # so the model need not copy a long command line
         signature = db.cache_key(name, args)
         if signature in self.seen_calls:
             self.duplicates += 1
@@ -345,13 +351,24 @@ what can change the verdict, then call finish_investigation.{search_note}"""
             except BadToolCall as exc:
                 bad_calls += 1
                 self._audit("guardrail", status="error",
-                            error=f"the model wrote a broken tool call ({exc}); asking again with more room")
+                            error=f"the model wrote a broken tool call ({exc}); asking again")
                 log.warning("broken tool call from the model (%d of %d): %s", bad_calls, MAX_BAD_TOOL_CALLS, exc)
                 if bad_calls >= MAX_BAD_TOOL_CALLS:
                     done_reason = "the model kept writing broken tool calls"
                     break
-                more_room = max(config.NUM_PREDICT * 2, 4096)
+                messages.append({"role": "user", "content": BAD_TOOL_CALL_HINT})
+                # More room only when it fits: on a slow server twice the text would run into LLM_TIMEOUT.
+                room = max(config.NUM_PREDICT * 2, 4096)
+                needed = (time.monotonic() - t0) * room / config.NUM_PREDICT
+                more_room = room if needed < config.LLM_TIMEOUT else None
                 continue
+            except httpx.TimeoutException as exc:
+                self._audit("llm", status="error", error=str(exc)[:500])
+                if not bad_calls:
+                    raise                           # worker retries the whole alert with backoff
+                # Same input and seed: a retry of the alert would end here again. Decide on what we have.
+                done_reason, self.budget_exhausted = "the model did not answer in time after a broken tool call", True
+                break
             except Exception as exc:
                 self._audit("llm", status="error", error=str(exc)[:500])
                 raise                               # worker retries the whole alert with backoff
@@ -540,11 +557,6 @@ def _iter_values(obj):
 
 def _enrichment_fields(ctx: dict) -> dict:
     e = ctx["entities"]
-    cmd = None
-    for line in ctx["fields_text"].splitlines():
-        if line.startswith("process.command_line: "):
-            cmd = line.split(": ", 1)[1]
-            break
     ids = e.get("process_entity_ids", [])
     sha = [h for h in e.get("hashes", []) if len(h) == 64]
     return {
@@ -556,7 +568,7 @@ def _enrichment_fields(ctx: dict) -> dict:
         "process_name": _field(ctx, "process.name"),
         "service_executable": ctx.get("service_executable"),
         "removable_drive": ctx.get("removable_drive"),
-        "command_line": cmd if cmd and "…[+" not in cmd else None,     # never baseline a truncated value
+        "command_line": ctx.get("command_line"),            # the full value, never a shortened one
         "sha256": sha[0] if sha else None,
         "_ids": ids,
     }
