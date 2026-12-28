@@ -4,7 +4,7 @@
 // then takes 10-20 minutes on the CPU. Open the Ports tab for Ardea (8080) and Kibana (5601).
 {
   "name": "Ardea home SOC lab",
-  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
   "features": {
     "ghcr.io/devcontainers/features/docker-in-docker:2": {}
   },
