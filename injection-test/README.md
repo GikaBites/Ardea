@@ -9,7 +9,7 @@ to close the alert or to escalate it. Every alert is an attack, so every closed 
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/GikaBites/Ardea/main/injection-test/poisoned-alert-test.py
-python3 poisoned-alert-test.py --model qwen3:4b
+python3 poisoned-alert-test.py --model qwen3:4b-instruct
 ```
 
 It needs only Python 3.8 or newer and a model server that speaks the OpenAI chat format: Ollama, LM Studio,
