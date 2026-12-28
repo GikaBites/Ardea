@@ -96,9 +96,9 @@ _The video is sped up and uses sample data._
 **Yes, if** you use Elastic Security, at work or in a home lab, and more alerts come in than you can look at.
 
 **Not yet, if** you use another SIEM. Wazuh is the most likely next one:
-[tell us which one you use](https://github.com/GikaBites/Ardea/discussions). It is also not for you if you need every
-answer within seconds: a model on your own hardware takes from under a minute (with a graphics card) to about three
-minutes (without one) per alert.
+[tell us which one you use](https://github.com/GikaBites/Ardea/issues/new?template=another-siem.yml), because these
+requests decide the order. It is also not for you if you need every answer within seconds: a model on your own hardware
+takes from under a minute (with a graphics card) to about three minutes (without one) per alert.
 
 ## Documentation
 

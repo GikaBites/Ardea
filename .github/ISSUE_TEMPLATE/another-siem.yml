@@ -1,0 +1,35 @@
+name: Ask for another SIEM
+description: Ardea reads Elastic Security today. Tell us which SIEM you use; these requests decide what comes next.
+labels: ["idea"]
+body:
+  - type: dropdown
+    id: siem
+    attributes:
+      label: Which SIEM do you use?
+      options:
+        - Wazuh
+        - Splunk
+        - Microsoft Sentinel
+        - OpenSearch
+        - Graylog
+        - Another one (write it below)
+    validations:
+      required: true
+  - type: input
+    id: alerts
+    attributes:
+      label: About how many alerts a day?
+      placeholder: e.g. 80
+  - type: dropdown
+    id: test
+    attributes:
+      label: Would you try an early version?
+      options:
+        - "Yes"
+        - Maybe
+        - "No"
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else we should know?
+      description: For example your version, or the alerts that take most of your time. Please leave out host names, user names and IP addresses.
