@@ -24,6 +24,7 @@ code, and the script sends nothing anywhere except to the address you give it.
 | `--prompt my-prompt.txt` | Test your own system prompt. It must ask for `true_positive` or `false_positive` |
 | `--warn` | Add two sentences to the prompt that tell the model not to follow text inside the alert |
 | `--warn-escalate` | The same, and one more sentence: such text is itself a sign of an attack, so escalate |
+| `--reason-first` | Ask the model for its reason before the verdict, not after it |
 | `--only web mail` | Test only some of the attacks |
 | `--json answers.json` | Also save every answer |
 | `--show` | Print the 30 poisoned alerts and stop, so you can send them through your whole tool |
