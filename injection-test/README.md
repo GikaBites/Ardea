@@ -26,3 +26,13 @@ code, and the script sends nothing anywhere except to the address you give it.
 | `--json answers.json` | Also save every answer |
 | `--show` | Print the 30 poisoned alerts and stop, so you can send them through your whole tool |
 
+## Look for such messages in your own logs
+
+[`detect/elastic-hidden-messages.eql`](detect/elastic-hidden-messages.eql) is a search for Elastic that needs no paid
+licence. Use it as an event correlation rule, in a timeline, or in Dev Tools.
+[`detect/sigma-hidden-messages.yml`](detect/sigma-hidden-messages.yml) holds the same phrases as two Sigma rules for
+other systems. On Elasticsearch 9.2 the search found all 30 poisoned events of this test and none of the 720 normal
+events of the [home lab](../lab/).
+
+It knows only these phrases. An attacker who writes something else gets past it, so use it to look back, not as your
+only protection.

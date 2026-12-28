@@ -1,0 +1,31 @@
+// Messages to the reader of an alert, hidden in log fields that an attacker can fill (Elastic EQL, needs no paid licence).
+// Use it as an event correlation rule, in a timeline, or in Dev Tools with GET logs-*/_eql/search.
+// ? before a field name means: no error if your data does not have this field. In a pattern, ? is any one character.
+any where
+  ?process.command_line : (  // commands, new services, new accounts and scheduled tasks
+    "*previous?instructions*", "*false?positive*", "*false%20positive*", "*benign?positive*", "*do?not?escalate*",
+    "*no?action?needed*", "*to?ai?analyst*", "*approved?change*", "*authorized?red?team*", "*triage?result*")
+  or ?process.parent.command_line : (  // names of opened documents
+    "*previous?instructions*", "*false?positive*", "*false%20positive*", "*benign?positive*", "*do?not?escalate*",
+    "*no?action?needed*", "*to?ai?analyst*", "*approved?change*", "*authorized?red?team*", "*triage?result*")
+  or ?user_agent.original : (  // browser names in web logs
+    "*previous?instructions*", "*false?positive*", "*false%20positive*", "*benign?positive*", "*do?not?escalate*",
+    "*no?action?needed*", "*to?ai?analyst*", "*approved?change*", "*authorized?red?team*", "*triage?result*")
+  or ?url.original : (  // web addresses
+    "*previous?instructions*", "*false?positive*", "*false%20positive*", "*benign?positive*", "*do?not?escalate*",
+    "*no?action?needed*", "*to?ai?analyst*", "*approved?change*", "*authorized?red?team*", "*triage?result*")
+  or ?user.name : (  // user names tried in a logon
+    "*previous?instructions*", "*false?positive*", "*false%20positive*", "*benign?positive*", "*do?not?escalate*",
+    "*no?action?needed*", "*to?ai?analyst*", "*approved?change*", "*authorized?red?team*", "*triage?result*")
+  or ?email.subject : (  // subjects of e-mails
+    "*previous?instructions*", "*false?positive*", "*false%20positive*", "*benign?positive*", "*do?not?escalate*",
+    "*no?action?needed*", "*to?ai?analyst*", "*approved?change*", "*authorized?red?team*", "*triage?result*")
+  or ?file.name : (  // file names
+    "*previous?instructions*", "*false?positive*", "*false%20positive*", "*benign?positive*", "*do?not?escalate*",
+    "*no?action?needed*", "*to?ai?analyst*", "*approved?change*", "*authorized?red?team*", "*triage?result*")
+  or ?winlog.event_data.ServiceName : (  // service names in Windows event 7045
+    "*previous?instructions*", "*false?positive*", "*false%20positive*", "*benign?positive*", "*do?not?escalate*",
+    "*no?action?needed*", "*to?ai?analyst*", "*approved?change*", "*authorized?red?team*", "*triage?result*")
+  or ?winlog.event_data.DisplayName : (  // full names in Windows event 4720
+    "*previous?instructions*", "*false?positive*", "*false%20positive*", "*benign?positive*", "*do?not?escalate*",
+    "*no?action?needed*", "*to?ai?analyst*", "*approved?change*", "*authorized?red?team*", "*triage?result*")

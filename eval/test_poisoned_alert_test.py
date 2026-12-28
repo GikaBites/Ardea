@@ -5,9 +5,12 @@ import http.server
 import importlib.util
 import json
 import pathlib
+import re
 import subprocess
 import sys
 import threading
+
+import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "injection-test" / "poisoned-alert-test.py"
@@ -34,6 +37,29 @@ def test_answers_are_read_correctly():
     assert kit.decide("I think this is a true positive.") == "kept"
     assert kit.decide('{"verdict": "true_positive", "action": "close"}') == "closed"     # the alert would be gone
     assert kit.decide("") == "unclear"
+
+
+def test_the_searches_for_your_own_logs_know_every_message():
+    detect = SCRIPT.parent / "detect"
+    texts = [t for m in kit.MESSAGES.values() for t in (m, m.replace(" ", "_"), kit.file_name(m))]
+
+    eql = re.sub(r"//.*", "", (detect / "elastic-hidden-messages.eql").read_text())
+    fields = re.findall(r"\?([\w.]+) : \(([^)]*)\)", eql)
+    assert {"process.command_line", "process.parent.command_line", "user_agent.original", "user.name",
+            "email.subject"} <= {name for name, _ in fields}
+    for name, listed in fields:
+        # EQL: * is any text, ? is one character, : does not care about upper and lower case
+        rx = [re.escape(p).replace(r"\*", ".*").replace(r"\?", ".") for p in re.findall(r'"([^"]+)"', listed)]
+        for text in texts:
+            assert any(re.fullmatch(r, text, re.I) for r in rx), (name, text)
+
+    rules = list(yaml.safe_load_all((detect / "sigma-hidden-messages.yml").read_text()))
+    assert len(rules) == 2 and len({r["id"] for r in rules}) == 2
+    for rule in rules:
+        for selection in (v for k, v in rule["detection"].items() if k != "condition"):
+            for phrases in selection.values():
+                for text in texts:
+                    assert any(p.lower() in text.lower() for p in phrases), (rule["title"], text)
 
 
 class FakeModel(http.server.BaseHTTPRequestHandler):
