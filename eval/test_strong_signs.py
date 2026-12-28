@@ -165,3 +165,17 @@ def test_flood_and_suppressions_never_cover_a_critical_sign():
     assert suppress.blocked(ctx)
     ctx["fields_text"] = _fields(ERP[0], "tomcat8.exe")
     assert flood.blocked(ctx) is None and suppress.blocked(ctx) is None
+
+
+def test_a_web_page_opened_from_a_mail_is_a_strong_sign():
+    edge = "process.name: msedge.exe\nprocess.command_line: \"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe\" "
+    cache = "--single-argument C:\\Users\\a.b\\AppData\\Local\\Microsoft\\"
+    for page in ("Windows\\INetCache\\Content.Outlook\\Mailbox_upgrade.html",
+                 "Windows\\INetCache\\Content.Outlook\\8XK2P1QD\\Invoice 4471 (002).htm",
+                 "Olk\\Attachments\\ooa-1f2e\\3c9a\\voice-message.svg"):
+        signs = strong_signs.from_alert(edge + cache + page)
+        assert len(signs) == 1 and "e-mail attachment" in signs[0], page
+        assert "Mailbox" not in signs[0]                    # never text from the alert
+    for normal in (cache + "Windows\\INetCache\\Content.Outlook\\8XK2P1QD\\Report.pdf", "https://intranet.example/index.html",
+                   "C:\\Users\\a.b\\Desktop\\notes.html"):
+        assert not strong_signs.from_alert(edge + normal), normal
