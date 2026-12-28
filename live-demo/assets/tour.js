@@ -3,7 +3,7 @@
 	"use strict";
 	const DEMO = window.ArdeaDemo;
 	const install = window.ARDEA_DEMO.install;
-	const COMMAND = "git clone https://github.com/GikaBites/ardea && cd ardea && ./install.sh";
+	const COMMAND = "curl -fsSL https://raw.githubusercontent.com/GikaBites/Ardea/main/install.sh | bash";
 	const ATTACK = "hq:demo0159", TRICK = "acme:demo0161";
 	const row = (id) => document.querySelector(`[data-alert-id="${id}"]`);
 	const count = (key) => Number(document.querySelector(`[data-count="${key}"]`)?.textContent || 0);
@@ -100,11 +100,18 @@
 		setTimeout(() => spot?.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" }), 60);
 	}
 
+	function send() {                                      // on a phone: the phone's own share sheet, or an e-mail to yourself
+		const title = "Install Ardea";
+		const text = "The free AI analyst for Elastic Security alerts. On a Linux server with Docker, run:\n\n" + COMMAND + "\n\nWhat you need:";
+		if (navigator.share) navigator.share({ title, text, url: install }).catch(() => { /* closed without sending */ });
+		else window.open(`mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(text + "\n" + install)}`, "_top");
+	}
+
 	function finish() {
 		frame("Install Ardea");
 		card.classList.add("dm-tour--end");
 		card.append(el("div", "dm-tour__title", "Now try it on your own alerts"),
-			el("p", "", "Free for one SIEM, with no limit on alerts. It runs on your own machine, and your alerts stay there."));
+			el("p", "", "Free for one Elastic cluster, with no limit on alerts. It runs on your own server, and your alerts stay there."));
 		const code = el("div", "dm-tour__code");
 		code.appendChild(el("code", "", COMMAND));
 		const copy = button("dm-btn", "Copy", async () => {
@@ -119,10 +126,13 @@
 		code.appendChild(copy);
 		const row2 = el("div", "dm-tour__row");
 		row2.appendChild(button("dm-btn", "Look around first", close));
-		const go = el("a", "dm-btn dm-btn--main", "What you need to install it");
-		go.href = install;
-		go.target = "_top";
-		row2.appendChild(go);
+		if (matchMedia("(pointer: coarse)").matches) row2.appendChild(button("dm-btn dm-btn--main", "Send it to my computer", send));
+		else {
+			const go = el("a", "dm-btn dm-btn--main", "What you need to install it");
+			go.href = install;
+			go.target = "_top";
+			row2.appendChild(go);
+		}
 		card.append(code, row2);
 		document.body.appendChild(card);
 		window.scrollTo({ top: 0, behavior: "smooth" });

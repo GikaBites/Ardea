@@ -24,7 +24,7 @@ _The live demo, with sample alerts. The verdicts shown are examples, not real re
 | **Look around** (1 minute) | Open the [live demo](https://ardeasecurity.com/demo/?tour=1). It is the real console with sample alerts: no login, nothing to install |
 | **See what my own alerts cost me** (2 minutes) | Use the [alert noise check](https://ardeasecurity.com/alert-noise-check) for Elastic Security or Wazuh. You run one read-only query and paste the result; the page works in your browser and uploads nothing |
 | **Run it on my alerts** (Linux server with Docker) | `curl -fsSL https://raw.githubusercontent.com/GikaBites/Ardea/main/install.sh \| bash`, then **Settings → Start here**. See [Installation](#installation) |
-| **Watch it catch attacks on my own computer** (home lab, about 12 GB of free memory) | `git clone https://github.com/GikaBites/ardea.git && cd ardea/lab && ./start.sh` gives you Elastic, a local AI model, five simulated attacks and Ardea. See the [lab guide](lab/) |
+| **Watch it catch attacks on my own computer** (home lab, about 12 GB of free memory) | `git clone https://github.com/GikaBites/ardea.git && cd ardea/lab && ./start.sh` gives you Elastic, a local AI model, five simulated attacks and look-alikes, and Ardea. See the [lab guide](lab/) |
 
 ## What you get
 

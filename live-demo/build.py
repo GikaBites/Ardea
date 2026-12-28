@@ -22,7 +22,8 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit
 HERE = pathlib.Path(__file__).resolve().parent
 PUBLISHER = HERE.parent / "publisher"
 BASE = "https://localhost"
-INSTALL_URL = "https://ardeasecurity.com/#install"
+SITE = "https://ardeasecurity.com"
+INSTALL_URL = SITE + "/#install"
 
 # Where the crawl starts. The variants are what the menus on those pages can choose; links find the rest.
 SEEDS = ["/", "/queue", "/incidents", "/isolated", "/admin/users", "/admin/settings/overview",
@@ -138,19 +139,28 @@ def rewrite(page: str, url: str, files: dict) -> str:
     page = re.sub(r'(name="csrf-token" content=")[^"]*', r"\1", page)
     page = re.sub(r'<div class="ar-demo" role="note">.*?</div>', BANNER, page, flags=re.S)
     page = re.sub(r'<div class="ar-nav__user">.*?</form>\s*</div>', "", page, flags=re.S)     # no account here
-    head = ('<meta name="description" content="Live demo of Ardea with sample alerts: open an alert, see its '
-            'evidence and every query behind the verdict. Nothing to install, no sign-in." />\n'
+    front = 'id="ardea-state"' in page                                 # the alert list: the page people share
+    about = ("The real Ardea console with sample alerts. Open an alert, see its evidence and every query behind the "
+             "verdict. No sign-in, nothing to install.")
+    head = (f'<meta name="description" content="{about}" />\n' + (SHARE.format(about=about) if front else
+            '\t\t<meta name="robots" content="noindex" />\n') +
             '\t\t<link rel="stylesheet" href="assets/demo.css" />\n'
             '\t\t<script src="assets/data.js"></script>\n\t\t<script src="assets/demo.js"></script>\n\t')
     page = page.replace("</head>", "\t" + head + "</head>", 1)
-    if 'id="ardea-state"' in page:                                     # the alert list and its tour
+    if front:                                                          # its data and the tour
         page = page.replace('<script src="static/js/app.js">', '<script src="assets/alerts.js"></script>\n'
                             '<script src="assets/state.js"></script>\n<script src="static/js/app.js">', 1)
         page = page.replace("</body>", '<script src="assets/tour.js"></script>\n\t</body>', 1)
-        page = page.replace("<title>Alerts · Ardea</title>", "<title>Ardea live demo: AI triage with its evidence</title>")
+        page = page.replace("<title>Alerts · Ardea</title>", f"<title>{TITLE}</title>")
     return page
 
 
+TITLE = "Ardea live demo: an AI analyst for Elastic Security alerts"
+SHARE = (f'\t\t<link rel="canonical" href="{SITE}/demo/" />\n\t\t<meta property="og:type" content="website" />\n'
+         f'\t\t<meta property="og:url" content="{SITE}/demo/" />\n\t\t<meta property="og:title" content="{TITLE}" />\n'
+         '\t\t<meta property="og:description" content="{about}" />\n'
+         f'\t\t<meta property="og:image" content="{SITE}/og.png" />\n'
+         '\t\t<meta name="twitter:card" content="summary_large_image" />\n')
 BANNER = (f'<div class="ar-demo dm-bar" role="note"><span><b>Live demo</b> with sample alerts. '
           f'<span class="dm-bar__more">The verdicts are examples, and every Pro and MSP feature is on.</span></span>'
           f'<span class="dm-bar__cta"><a class="dm-tourlink" href="index.html?tour=1">Take the 1-minute tour</a>'

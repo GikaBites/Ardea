@@ -8,7 +8,7 @@
 | [Keep Ardea running](running.md) | Speed without a graphics card, updates, backups, support bundle, tests, troubleshooting |
 | [Editions](editions.md) | Community, Pro and MSP compared, the free first 30 days, prices, licences |
 | [How Ardea works](../REVIEW.md) | The design, the investigation loop and the security model |
-| [Home lab](../lab/) | Elastic, a local AI model and five simulated attacks on one computer |
+| [Home lab](../lab/) | Elastic, a local AI model, and five simulated attacks and look-alikes on one computer |
 | [Alert noise report](../noise-report/) | Your noisiest rules and what they cost, without installing Ardea |
 
 Back to the [front page](../README.md).
