@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- This page cannot send your data anywhere: the policy below allows no connection to any server. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qzZtuWJTcEdwDmzs7AWuwFdnTS3SiQza3FTmnyMxyXU='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-F8sb/Io5se6bK8+Da0QZ0j2fArCNvaF5pQu2AwsryqY='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Alert noise check for Elastic Security and Wazuh: free, in your browser · Ardea</title>
 <link rel="canonical" href="https://ardeasecurity.com/alert-noise-check">
 <meta name="description" content="Paste one query result and see how many hours your SIEM alerts cost, which rules make the most noise and how many alerts are repeats. Free, one minute, and nothing leaves your browser.">
@@ -166,7 +166,7 @@ footer .wrap { display:flex; flex-wrap:wrap; gap:8px 20px }
 			same: same(["host.name", "process.executable", "user.name"]), sameText: "same rule, host, program and account",
 			fix: "If you are sure one of these is harmless, add an exception: Security → Rules → the rule → Rule exceptions.",
 			title: "Let a local AI read them for you", text: "Ardea is free software for your own server. A local AI model investigates every new "
-				+ "Elastic alert, closes only what its safety rules allow, and shows the evidence for each verdict. No alert leaves your network.",
+				+ "Elastic alert, closes only what its safety rules allow, and shows the evidence for each verdict. Your alerts never go to a cloud AI.",
 			main: ["See it work, no sign-up", "https://ardeasecurity.com/demo/?tour=1"], second: ["Install it free", "https://ardeasecurity.com/?ref=noise-check#install"],
 		},
 		wazuh: {
