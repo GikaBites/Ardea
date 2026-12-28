@@ -29,7 +29,8 @@ TOOLS = [
         "Use this FIRST when deciding if activity is routine automation or new and unusual.",
         {"field": {"type": "string", "enum": ["process.executable", "process.name",
                                               "process.hash.sha256", "process.command_line"]},
-         "value": {"type": "string", "description": "Exact value copied from the alert/evidence."},
+         "value": {"type": "string", "description": "Exact value copied from the alert/evidence. For the "
+                                                     "alert's own command line write ALERT, do not copy it."},
          "host": {"type": "string", "description": "Optional host.name to restrict to one host. Omit for fleet-wide."},
          "days": {"type": "integer", "description": "Look-back days, 1-30. Default 30."}},
         ["field", "value"]),

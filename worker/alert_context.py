@@ -182,6 +182,14 @@ def extract_entities(flat: dict) -> dict:
     }
 
 
+def _command_line(value) -> str | None:
+    """The alert's command line exactly as Elastic stores it (fields_text shortens long ones), for baselines."""
+    if isinstance(value, list):
+        value = value[0] if value else None
+    value = str(value or "")
+    return value if value.strip() and "\x00" not in value else None
+
+
 def build_context(raw_alert: dict, occurrences: int = 1) -> dict:
     src = raw_alert.get("_source", {})
     flat = dict(flatten(src))
@@ -212,6 +220,7 @@ def build_context(raw_alert: dict, occurrences: int = 1) -> dict:
         "event_time": flat.get("kibana.alert.original_time") or flat.get("@timestamp"),
         "rule": rule,
         "fields_text": text_blob,
+        "command_line": _command_line(flat.get("process.command_line")),
         "occurrences": occurrences,
         "entities": extract_entities(flat),
         "injection_markers": injection_markers(text_blob),

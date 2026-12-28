@@ -16,6 +16,9 @@ import elastic
 from alert_context import flatten, is_public_ip, neutralise
 
 VALUE_RE = re.compile(r"^[\w.\-\\/:{}@$ ()\[\]~#+=,&'%]{1,512}$")   # sane field value charset
+# Command lines hold quotes, pipes, semicolons and line breaks. That is safe: the value only goes into a term clause.
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+COMMAND_LINE_MAX = 8192
 
 
 class ToolInputError(Exception):
@@ -62,6 +65,22 @@ def _clean_value(value, what: str) -> str:
     value = str(value).strip()
     if not VALUE_RE.match(value):
         raise ToolInputError(f"{what} contains unsupported characters")
+    return value
+
+
+def _clean_command_line(value) -> str:
+    """A command line, unchanged: Elastic compares the whole value, so even a space at the end counts."""
+    value = str(value or "")
+    if not value.strip():
+        raise ToolInputError("value is required")
+    if "…[+" in value:
+        raise ToolInputError("this command line was shortened, so it cannot be looked up; for the alert's own "
+                             "command line use the value ALERT")
+    if len(value) > COMMAND_LINE_MAX:
+        raise ToolInputError(f"command line is longer than {COMMAND_LINE_MAX} characters; "
+                             "use process.executable instead")
+    if _CONTROL.search(value):
+        raise ToolInputError("value contains unsupported characters")
     return value
 
 
@@ -259,14 +278,17 @@ def get_baseline(scope: InvestigationScope, field: str, value: str, host: str | 
                "process.hash.sha256": "process.hash.sha256", "process.command_line": "process.command_line"}
     if field not in allowed:
         raise ToolInputError(f"field must be one of {sorted(allowed)}")
-    value = _clean_value(value, "value")
-    if field != "process.command_line":
+    if field == "process.command_line":
+        value = _clean_command_line(value)
+    else:
+        value = _clean_value(value, "value")
         scope.allow(value, field)
     days = _clamp(days, 1, config.SIEM_MAX_BASELINE_DAYS, "days")
     filters = [{"range": {"@timestamp": {"gte": (scope.anchor - timedelta(days=days)).isoformat(),
                                          "lte": (scope.anchor + timedelta(hours=1)).isoformat()}}},
                {"terms": {"event.category": ["process"]}}, {"terms": {"event.type": ["start"]}},
-               _term(allowed[field], value)]
+               # ignoring upper/lower case is slow on very long values
+               _term(allowed[field], value) if len(value) <= 512 else {"term": {allowed[field]: {"value": value}}}]
     if host:
         host = _clean_value(host, "host")
         scope.allow(host, "host")

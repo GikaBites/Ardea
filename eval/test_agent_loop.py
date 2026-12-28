@@ -2,13 +2,16 @@
 import json
 import pathlib
 
+import httpx
 from harness import MemoryDB, install_fixtures, load_case
 
 import playbooks
+import siem_tools as _siem_tools
 from ollama import ResponseError
 from agent import Investigation
 from alert_context import build_context
 
+REAL_BASELINE = _siem_tools.get_baseline       # install_fixtures only replaces the entries in TOOL_FUNCS
 CASE = load_case(pathlib.Path(__file__).parent / "samples" / "cases" / "forfiles_backup_benign.json")
 GOOD = {"verdict": "Benign Positive", "severity": "Informational", "confidence": 88,
         "summary": "Daily backup cleanup.", "malicious_hypothesis": "evidence wiping",
@@ -139,3 +142,81 @@ def test_other_500_errors_still_fail_the_alert():
     import pytest
     with pytest.raises(ResponseError):
         run_raising([ResponseError("model runner crashed", 500)])
+
+
+# --- long, quoted, multi-line command lines -------------------------------------------------------------
+SCRIPT_CMD = ('"C:\\Tools\\node.exe" --eval "// first line of a script\n'
+              'const a = [1, 2]; if (a.length > 1 || !a) { console.log(`x*?`); }\n' + "// padding line\n" * 60 + '" ')
+
+
+def script_ctx():
+    alert = json.loads(json.dumps(CASE["alert"]))
+    alert["_source"]["process"]["command_line"] = SCRIPT_CMD
+    return build_context(alert)
+
+
+def test_baseline_gets_the_whole_command_line(monkeypatch):
+    import elastic
+    import siem_tools
+    sent = []
+    monkeypatch.setattr(elastic, "search", lambda index, body: sent.append(body) or {})
+    monkeypatch.setattr(siem_tools, "_events_index", lambda: "logs-*")
+    ctx = script_ctx()
+    scope = siem_tools.InvestigationScope(ctx["entities"], ctx["event_time"])
+    assert ctx["command_line"] == SCRIPT_CMD and len(SCRIPT_CMD) > 600
+    for value in (SCRIPT_CMD, 'cmd.exe /c "dir | find ""x"" & echo <a>; exit"'):
+        REAL_BASELINE(scope, field="process.command_line", value=value)
+        term = [f["term"] for f in sent[-1]["query"]["bool"]["filter"] if "term" in f]
+        assert term[0]["process.command_line"]["value"] == value
+
+
+def test_bad_command_lines_are_refused():
+    import pytest
+    import siem_tools
+    for value in ("", "  ", "a\x00b", "x" * 9000, "node.exe --eval …[+300 chars]"):
+        with pytest.raises(siem_tools.ToolInputError):
+            siem_tools._clean_command_line(value)
+
+
+def test_alert_shorthand_is_the_alerts_command_line():
+    mem = MemoryDB().install()
+    install_fixtures(CASE["fixtures"])
+    ctx = script_ctx()
+    llm = FakeLLM([call("get_baseline", field="process.command_line", value="ALERT", host="fs01"),
+                   call("finish_investigation", reason="enough"), {"message": {"content": json.dumps(GOOD)}}])
+    Investigation(None, llm, "t", ctx, playbooks.resolve(ctx)).run()
+    used = [s["arguments"]["value"] for s in mem.steps if s.get("tool_name") == "get_baseline"]
+    assert used and all(v == SCRIPT_CMD for v in used)
+
+
+def test_timeout_after_a_broken_tool_call_still_gives_a_verdict():
+    final, mem, llm = run_raising([ResponseError(BROKEN, 500), httpx.ReadTimeout("timed out"),
+                                   {"message": {"content": json.dumps(GOOD)}}])
+    assert final["verdict"] == "Benign Positive"
+    assert "did not answer in time" in final["investigation"]["stop_reason"]
+    assert any("cut off" in m["content"] for m in llm.calls[1]["messages"] if m["role"] == "user")
+
+
+def test_timeout_without_a_broken_tool_call_is_retried_by_the_worker():
+    import pytest
+    with pytest.raises(httpx.ReadTimeout):
+        run_raising([httpx.ReadTimeout("timed out")])
+
+
+def test_slow_server_does_not_get_more_room(monkeypatch):
+    import agent
+    now = [0.0]
+    monkeypatch.setattr(agent.time, "monotonic", lambda: now[0])
+
+    class SlowLLM(RaisingLLM):
+        def chat(self, **kw):
+            now[0] += 500                                   # 2048 tokens in 500 s: 4096 would pass 900 s
+            return super().chat(**kw)
+
+    MemoryDB().install()
+    install_fixtures(CASE["fixtures"])
+    ctx = build_context(CASE["alert"])
+    llm = SlowLLM([ResponseError(BROKEN, 500), call("finish_investigation", reason="ok"),
+                   {"message": {"content": json.dumps(GOOD)}}])
+    Investigation(None, llm, "t", ctx, playbooks.resolve(ctx)).run()
+    assert llm.calls[1]["options"]["num_predict"] == llm.calls[0]["options"]["num_predict"]
