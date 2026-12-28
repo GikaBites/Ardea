@@ -23,7 +23,7 @@ import siem_tools
 import strong_signs
 import websearch
 from playbooks import render_enrichment
-from alert_context import neutralise
+from alert_context import evidence_markers, neutralise
 from tool_schemas import active_tool_names, active_tools, web_search_enabled
 from verdict_schema import (ClosureReview, ModelVerdict, apply_guardrails, closure_review_schema,
                             fallback_verdict, json_schema)
@@ -107,6 +107,7 @@ class Investigation:
         self.budget_exhausted = False
         self.strong_signs = strong_signs.from_alert(ctx["fields_text"])   # code-checked attack signs
         self.critical_signs = strong_signs.critical_from_alert(ctx["fields_text"])
+        self.injection_markers = list(ctx.get("injection_markers") or [])   # grows with what the evidence holds
 
     # ------------------------------------------------------------------ audit helper
     def _audit(self, kind, **kw):
@@ -165,6 +166,8 @@ class Investigation:
             log.exception("tool %s crashed", name)
             status, error = "error", f"internal tool error ({type(exc).__name__})"
 
+        if not error:
+            self.injection_markers += [m for m in evidence_markers(name, result) if m not in self.injection_markers]
         if not error and name != "web_search":
             for sign in strong_signs.from_tool_result(name, args, result):
                 if sign not in self.strong_signs:
@@ -283,8 +286,8 @@ class Investigation:
         c, rule = self.ctx, self.ctx["rule"]
         env = "\n".join(f"- {x}" for x in self.playbook.get("context", [])) or "- (none provided)"
         mitre = ", ".join(f"{m['technique_id']} {m['technique']} ({m['tactic']})" for m in rule["mitre"]) or "none"
-        markers = (f"\nNOTE: the alert text contains phrases typical of prompt injection: {c['injection_markers']}"
-                   if c["injection_markers"] else "")
+        markers = (f"\nNOTE: the alert or the evidence contains text that tries to steer the verdict: {self.injection_markers}"
+                   if self.injection_markers else "")
         search_note = ("" if web_search_enabled() else
                        "\nweb_search is NOT available in this deployment; rely on SIEM evidence only.")
         return f"""Triage this alert.
@@ -461,7 +464,7 @@ what can change the verdict, then call finish_investigation.{search_note}"""
                 if (config.VERIFY_CLOSURES and verdict.verdict in ("False Positive", "Benign Positive")
                         and self._closure_still_possible(verdict)):
                     review = self._review_closure(messages, valid_ids)
-                final, notes = apply_guardrails(verdict, valid_ids, injection_markers=self.ctx["injection_markers"],
+                final, notes = apply_guardrails(verdict, valid_ids, injection_markers=self.injection_markers,
                                                 playbook=self.playbook, budget_exhausted=self.budget_exhausted,
                                                 history=self.history, closure_review=review,
                                                 context_overflow=self.context_overflow,
@@ -500,7 +503,7 @@ what can change the verdict, then call finish_investigation.{search_note}"""
 
     def _closure_still_possible(self, v: ModelVerdict) -> bool:
         """Skip the (CPU-expensive) review when code guardrails will force a human review anyway."""
-        return not (self.ctx["injection_markers"] or v.prompt_injection_suspected or self.strong_signs
+        return not (self.injection_markers or v.prompt_injection_suspected or self.strong_signs
                     or self.critical_signs
                     or self.playbook.get("never_auto_close") or v.confidence < config.MIN_CONFIDENCE_TO_CLOSE)
 
