@@ -4,15 +4,16 @@
 // then takes 10-20 minutes on the CPU. Open the Ports tab for Ardea (8080) and Kibana (5601).
 {
   "name": "Ardea home SOC lab",
-  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
   "features": {
     "ghcr.io/devcontainers/features/docker-in-docker:2": {}
   },
   "hostRequirements": { "cpus": 4, "memory": "16gb", "storage": "32gb" },
-  "postStartCommand": "cd lab && COMPOSE_FILE=docker-compose.yml:../.devcontainer/lab/lab-port.yml ./start.sh 2>&1 | tee /tmp/ardea-lab-start.log",
+  "postStartCommand": "bash .devcontainer/lab/start-lab.sh",
+  "postAttachCommand": "bash .devcontainer/lab/show-progress.sh",
   "forwardPorts": [8080, 5601],
   "portsAttributes": {
-    "8080": { "label": "Ardea (user admin, password in the start log)", "onAutoForward": "notify" },
+    "8080": { "label": "Ardea (user admin, password in /tmp/ardea-lab-start.log)", "onAutoForward": "notify" },
     "5601": { "label": "Kibana (user elastic, password ardea-lab)", "onAutoForward": "silent" }
   }
 }
