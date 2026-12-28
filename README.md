@@ -4,7 +4,7 @@
 
 Ardea investigates every alert the way you would: it opens the process tree, checks the last 30 days, looks for
 related alerts. Then it writes a verdict and shows the log events behind it. Harmless alerts are closed. The few
-that need a person wait for you on top. The AI model runs on your hardware too, so no alert ever leaves your network.
+that need a person wait for you on top. The AI model runs on your hardware too, so your alerts never go to a cloud AI.
 
 [![Live demo: opens in your browser, no login](https://img.shields.io/badge/%E2%96%B6%20Live%20demo-opens%20in%20your%20browser%2C%20no%20login-4757d6?style=for-the-badge)](https://ardeasecurity.com/demo/?tour=1)
 [![Install: free, one command](https://img.shields.io/badge/Install-free%2C%20one%20command-1f7a4d?style=for-the-badge)](#installation)
