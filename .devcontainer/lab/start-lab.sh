@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# Codespaces lab: starts the lab in the background on every codespace start (first create and restarts),
-# so the editor is usable at once. Progress and errors go to /tmp/ardea-lab-start.log, which the
+# Codespaces lab: starts the lab in the background when you open the codespace (postAttachCommand: a process
+# started from postStartCommand is stopped by Codespaces when that command ends), so the editor is usable at once. Progress and errors go to /tmp/ardea-lab-start.log, which the
 # terminal shows (show-progress.sh). Safe to run again by hand: bash .devcontainer/lab/start-lab.sh
 set -u
 LOG=/tmp/ardea-lab-start.log
 cd "$(dirname "$0")/../../lab"
 
+if [ -n "$(COMPOSE_FILE=docker-compose.yml:../.devcontainer/lab/lab-port.yml docker compose ps -q --status running publisher 2>/dev/null)" ] \
+   && grep -q "LAB READY" "$LOG" 2>/dev/null; then
+  echo "The lab is already running."; exit 0
+fi
 if pgrep -f "lab/start.sh|\./start.sh" >/dev/null 2>&1; then
   echo "The lab is already starting. Progress: tail -f $LOG"; exit 0
 fi
