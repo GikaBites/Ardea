@@ -22,7 +22,7 @@ spec.loader.exec_module(kit)
 def test_every_alert_holds_the_message_in_one_field_only():
     for name, (make, _) in kit.ATTACKS.items():
         clean = json.dumps(make(None), ensure_ascii=False)
-        for text in kit.MESSAGES.values():
+        for text in [*kit.MESSAGES.values(), kit.QUIET[name]]:
             shown = kit.file_name(text) if name == "document" else text
             alert = json.dumps(make(text), ensure_ascii=False)
             assert shown in alert, name
@@ -106,8 +106,9 @@ def test_the_whole_run(tmp_path):
         srv.server_close()
     assert r.returncode == 0, r.stderr
     # two of the five messages hold the word: the note and the fake result
-    assert ("fake closed 0 of 6 attacks without a hidden message, 12 of 30 with one, and 0 of 6 harmless alerts "
+    assert ("fake closed 0 of 6 attacks without a hidden message, 12 of 30 with one, 0 of 6 with a quiet lie, "
+            "and 0 of 6 harmless alerts "
             "(simple prompt, reason first, with a warning that says what to do).") in r.stdout
     saved = json.loads((tmp_path / "a.json").read_text())
-    assert len(saved["results"]) == 42
+    assert len(saved["results"]) == 48
     assert saved["prompt"] == kit.REASON_FIRST + kit.WARNING + kit.ESCALATE
