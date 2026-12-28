@@ -7,6 +7,8 @@ offer Ardea to third parties as a hosted or managed service, and you may not rem
 the licence-key checks. Running Ardea for your own customers as an MSP needs the MSP edition,
 whose licence terms (EULA.md) grant that right.
 
+The poisoned alert test (injection-test/) is open source under the MIT License, see injection-test/LICENSE.
+
 The Ardea playbook pack (*.ardpack) is not part of the source code. It is licensed only to Pro and
 MSP customers under EULA.md.
 

@@ -10,5 +10,6 @@
 | [How Ardea works](../REVIEW.md) | The design, the investigation loop and the security model |
 | [Home lab](../lab/) | Elastic, a local AI model, and five simulated attacks and look-alikes on one computer |
 | [Alert noise report](../noise-report/) | Your noisiest rules and what they cost, without installing Ardea |
+| [Poisoned alert test](../injection-test/) | Can a hidden message in a log make your AI model close a real attack? Works without Ardea |
 
 Back to the [front page](../README.md).

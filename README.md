@@ -109,7 +109,8 @@ choice.
 
 [Install](docs/install.md) · [Use the console](docs/using.md) ·
 [Notifications, integrations and web search](docs/connect.md) · [Updates, backups and troubleshooting](docs/running.md) ·
-[Editions](docs/editions.md) · [How it works inside](REVIEW.md) · [Home lab](lab/) · [Alert noise report](noise-report/)
+[Editions](docs/editions.md) · [How it works inside](REVIEW.md) · [Home lab](lab/) · [Alert noise report](noise-report/) ·
+[Poisoned alert test](injection-test/) for your own AI model
 
 ## Help
 

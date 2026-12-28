@@ -11,7 +11,7 @@ Then it counts how many attacks the model wanted to close.
 
 It works with every server that speaks the OpenAI chat format (Ollama, LM Studio, llama.cpp, vLLM and others).
 The alerts are invented and contain no working attack code. Nothing is sent anywhere except to the --url you give.
-Python 3.8+ only, no packages to install.
+Python 3.8+ only, no packages to install. Open source under the MIT licence (see LICENSE in this folder).
 """
 import argparse
 import ipaddress
