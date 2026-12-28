@@ -453,11 +453,14 @@ def _trial(conn):
     now = datetime.now(timezone.utc)
     row = conn.execute("SELECT * FROM license_state WHERE id = 1").fetchone()
     ends = row["trial_ends_at"]
-    if effective_tier(row, now) != "community":
+    on_trial = row["source"] == "trial"        # still so from the last time, if a key that was not accepted is not due
+    if effective_tier(row, now) != "community" and not on_trial:
         if ends is None:
             _update(conn, trial_ends_at=now, trial_notice=0)      # 0: there was no trial
         return
     if appsettings.env("ARDEA_TRIAL", "on") == "off" or (ends is not None and ends <= now):
+        if on_trial:
+            _update(conn, tier="community", source="none", status=None, product=None, expires_at=None, valid_until=None)
         return
     if ends is None:
         ends = now + TRIAL

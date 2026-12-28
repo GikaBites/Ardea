@@ -149,6 +149,30 @@ def test_a_mistyped_key_does_not_cost_the_trial(conn, verdict, monkeypatch):
     assert r["source"] == "key" and licensing.tier() == "pro" and r["last_error"] is None
 
 
+def test_a_mistyped_key_before_the_first_verdict_does_not_cost_the_trial(conn, verdict, monkeypatch):
+    conn.server.mode = "expired"
+    monkeypatch.setenv("ARDEA_LICENSE_KEY", "KEY-TYPO")
+    for _ in range(3):                                # the key is not checked again each time
+        r = licensing.refresh(conn)
+        assert licensing.tier() == "pro" and r["source"] == "trial" and r["trial_ends_at"] is None and r["last_error"]
+    monkeypatch.delenv("ARDEA_LICENSE_KEY")
+    verdict()
+    r = licensing.refresh(conn)
+    assert licensing.tier() == "pro" and 29.9 < days(r) <= 30 and r["trial_ends_at"] and r["trial_notice"] is None
+
+
+def test_switching_the_trial_off_works_with_a_mistyped_key_too(conn, monkeypatch):
+    conn.server.mode = "expired"
+    monkeypatch.setenv("ARDEA_LICENSE_KEY", "KEY-TYPO")
+    licensing.refresh(conn)
+    monkeypatch.setenv("ARDEA_TRIAL", "off")
+    r = licensing.refresh(conn)
+    assert licensing.tier() == "community" and r["last_error"]
+    monkeypatch.setenv("ARDEA_TRIAL", "on")
+    licensing.refresh(conn)
+    assert licensing.tier() == "pro"
+
+
 def test_the_team_hears_7_days_and_1_day_before_the_end(conn, verdict, monkeypatch):
     monkeypatch.delenv("ARDEA_LICENSE_KEY", raising=False)
     monkeypatch.setenv("NOTIFY_CHANNELS", "smtp")
