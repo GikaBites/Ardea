@@ -21,7 +21,7 @@ python3 ardea-noise-report.py --url https://your-elastic:9200
 ```
 
 It asks for an Elastic API key (or set `ELASTIC_API_KEY`). The key only needs **read** access to the alerts
-index `.alerts-security.alerts-default*`. Ardea's [key for collecting alerts](../README.md#2-create-two-read-only-elastic-api-keys)
+index `.alerts-security.alerts-default*`. Ardea's [key for collecting alerts](../docs/install.md#2-create-two-read-only-elastic-api-keys)
 is exactly that. Useful options: `--days 7`, `--minutes 3` (time to look at one alert), `--insecure` for a
 test cluster with a self-signed certificate, `--ca ca.crt` for your own CA, `--json` for the raw numbers.
 
