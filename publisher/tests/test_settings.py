@@ -431,3 +431,70 @@ def test_health_page_and_backup_now(key):
     assert "A backup is on its way" in html and "restore.sh" in html and "Back up every night" in html
     assert "Backups" in c.get("/admin/settings/overview", base_url=BASE).get_data(as_text=True)
     assert login("set.analyst").get("/admin/settings/health", base_url=BASE).status_code == 403
+
+
+# --------------------------------------------------------------------------- the Update button
+def _helper(value=None, age="0 seconds"):
+    """Pretend updater.sh on the server reported (None: it was never installed)."""
+    with get_connection() as conn:
+        conn.execute("DELETE FROM system_health WHERE name = 'updater'")
+        conn.execute("DELETE FROM update_runs")
+        if value is not None:
+            conn.execute("""INSERT INTO system_health (name, value, updated_at)
+                            VALUES ('updater', %s, NOW() - %s::interval)""", (json.dumps(value), age))
+        conn.commit()
+
+
+def _update_runs():
+    with get_connection() as conn:
+        return conn.execute("SELECT kind, status, requested_by FROM update_runs ORDER BY id").fetchall()
+
+
+NEW = {"commit": "abc1234", "date": "2026-12-01", "behind": 2, "error": None,
+       "changes": ["Faster queue (#31)", "Fix <b>this</b>"], "checked_at": "2026-12-28T06:00:00+00:00"}
+
+
+def test_update_page_without_the_helper(key):
+    _helper()
+    c = login("set.admin")
+    html = c.get("/admin/settings/updates", base_url=BASE).get_data(as_text=True)
+    assert "sudo ./updater.sh install" in html and "Update now</button>" not in html
+    assert post(c, "/admin/settings/updates/run", {"confirm_password": PASSWORD}).status_code == 303
+    assert _update_runs() == []
+    _helper(NEW, "10 minutes")                                         # it stopped answering
+    assert "not running" in c.get("/admin/settings/updates", base_url=BASE).get_data(as_text=True)
+
+
+def test_update_button_needs_an_admin_and_the_password(key):
+    _helper(NEW)
+    a = login("set.analyst")
+    assert a.get("/admin/settings/updates", base_url=BASE).status_code == 403
+    assert a.get("/admin/settings/updates/status", base_url=BASE).status_code == 403
+    assert post(a, "/admin/settings/updates/run", {"confirm_password": PASSWORD}).status_code == 403
+    c = login("set.admin")
+    html = c.get("/admin/settings/updates", base_url=BASE).get_data(as_text=True)
+    assert "Update now</button>" in html and "<li>Faster queue</li>" in html and "Fix &lt;b&gt;" in html
+    assert "A new version is ready" in c.get("/admin/settings/overview", base_url=BASE).get_data(as_text=True)
+    assert post(c, "/admin/settings/updates/run", {"confirm_password": "wrong"}).status_code == 400
+    assert _update_runs() == []
+    for _ in range(2):                                                 # a second click does not start a second one
+        assert post(c, "/admin/settings/updates/run", {"confirm_password": PASSWORD}).status_code == 303
+    assert [(r["kind"], r["status"], r["requested_by"]) for r in _update_runs()] == [
+        ("update", "requested", "set.admin")]
+    assert ("update", "update requested") in audit()
+    assert c.get("/admin/settings/updates/status", base_url=BASE).get_json()["busy"] is True
+    with get_connection() as conn:
+        conn.execute("UPDATE update_runs SET status = 'failed', detail = 'No disk space.', finished_at = NOW()")
+        conn.commit()
+    assert "No disk space." in c.get("/admin/settings/updates", base_url=BASE).get_data(as_text=True)
+    _helper()
+
+
+def test_newest_version_shows_no_update_button(key):
+    _helper(dict(NEW, behind=0, changes=None))
+    c = login("set.admin")
+    html = c.get("/admin/settings/updates", base_url=BASE).get_data(as_text=True)
+    assert "You have the newest version" in html and "Update now</button>" not in html
+    assert post(c, "/admin/settings/updates/run", {"kind": "check"}).status_code == 303
+    assert [r["kind"] for r in _update_runs()] == ["check"]
+    _helper()

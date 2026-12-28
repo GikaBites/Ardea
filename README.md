@@ -1047,6 +1047,37 @@ the investigation's current model step.
 
 ---
 
+## Updating Ardea
+
+**With the button.** An admin opens *Settings → Updates*, sees what is new and clicks **Update now** (Ardea asks
+for your password). Ardea makes a backup, downloads and builds the new version, restarts and checks that
+everything runs. If a step fails, the version from before is put back, and the page says what went wrong. Your
+settings, data and own changes to files stay. If you changed the same lines as the new version, nothing is
+updated and the page names the files.
+
+The installer asks if you want the button. To turn it on later, or on an older installation, run this once in
+Ardea's folder on the server:
+
+```bash
+git pull && sudo docker compose up -d --build
+sudo ./updater.sh install          # turn it off again: sudo ./updater.sh uninstall
+```
+
+**Why it needs a helper.** Replacing containers takes full control of the server, and a web page should never
+have that. So the web console only writes "an admin asked for an update" in the database. The helper
+([`updater.sh`](updater.sh), a system service that runs as root) sees that and does one fixed thing: get the
+newest version from where this copy was downloaded, and restart. Every 6 hours it asks GitHub if there is a new version;
+nothing about you or your alerts is sent. Its log: `sudo journalctl -u ardea-updater`. The button needs a server
+with systemd (Ubuntu, Debian, Red Hat and most others).
+
+**By hand**, for example on a server without internet access to GitHub:
+
+```bash
+git pull && sudo docker compose up -d --build
+```
+
+---
+
 ## Backups and system health
 
 **Backups.** The `backup` service saves the whole database and the key that opens saved passwords every night
@@ -1153,6 +1184,7 @@ For development with live code changes:
 | Verdict *SIEM '<id>' is no longer configured* | The alert's SIEM was removed from `siems.json` (or disabled) before it was triaged. |
 | Each alert takes far longer than a few minutes | Check that Ollama keeps the model loaded (`ollama ps`) and that nothing else uses it at the same time. |
 | Verdict *Automated triage failed: ReadTimeout after 3 attempts* | The model needed longer than **Give up on one model answer after** (Settings → AI model, 900 seconds). On a server without a GPU, first set **Reasoning** to Off, then raise that limit if needed. Click **Investigate again** on the alert afterwards. |
+| Settings → Updates: *The update helper is not running* | Run `sudo ./updater.sh install` again. The log is in `sudo journalctl -u ardea-updater`. |
 | Browser warns about the certificate | Install Caddy's root certificate on that machine (step 4), or use your own certificate. Check that the address you typed is in `ARDEA_SITE_ADDRESS`. |
 | Anything else, or you are not sure | Make a support bundle (`./support-bundle.sh`, see [Support bundle](#support-bundle)) and send it to support@ardeasecurity.com with a short description. |
 | Lost admin password | `docker compose exec publisher python manage.py reset-password admin` |

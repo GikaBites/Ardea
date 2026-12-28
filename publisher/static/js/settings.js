@@ -40,6 +40,24 @@
 		try { navigator.clipboard.writeText(pre.textContent).then(done, select); } catch (e) { select(); }
 	});
 
+	// ------------------------------------------------------------------ an update on its way (Updates page)
+	// Ardea restarts during an update, so failed requests are expected: keep asking until it answers again.
+	const busy = document.querySelector("[data-update-busy]");
+	if (busy) {
+		(async () => {
+			for (;;) {
+				await sleep(3000);
+				try {
+					const r = await fetch("/admin/settings/updates/status", { credentials: "same-origin" });
+					if (!r.ok) continue;
+					const s = await r.json();
+					if (!s.busy) { window.location.href = "/admin/settings/updates"; return; }
+					if (s.step) busy.querySelector("[data-update-step]").textContent = s.step;
+				} catch (e) { /* restarting */ }
+			}
+		})();
+	}
+
 	// ------------------------------------------------------------------ test buttons
 	// A test is queued for the worker (only it can open the saved secrets), then polled until it finishes.
 	async function run(button) {
