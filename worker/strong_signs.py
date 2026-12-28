@@ -18,6 +18,9 @@ import re
 # classic web shell / SQL injection pattern.
 SERVER_PROCESSES = {"w3wp.exe", "httpd.exe", "nginx.exe", "php-cgi.exe", "tomcat.exe", "tomcat8.exe",
                     "tomcat9.exe", "tomcat10.exe", "sqlservr.exe"}
+# The same servers on Linux. They also start harmless shells (PHP's mail() runs "sh -c sendmail ..."), so there
+# only the commands in _LINUX_ATTACK count, never the parent alone.
+LINUX_SERVERS = {"php-fpm", "php-cgi", "apache2", "httpd", "nginx", "lighttpd", "postgres", "mysqld", "mariadbd"}
 # Windows programs that only ever live in System32 / SysWOW64.
 SYSTEM_PROGRAMS = {"lsass.exe", "svchost.exe", "services.exe", "csrss.exe", "smss.exe", "wininit.exe",
                    "winlogon.exe", "lsaiso.exe", "taskhostw.exe", "spoolsv.exe", "dllhost.exe",
@@ -50,6 +53,17 @@ _SCHTASK_CREATE = re.compile(r"schtasks(\.exe)?\"?\s[^\n]*?/create\b", re.I)
 _TASK_IN_TEMP = re.compile(r"/tr\s+[\\\"']*[^\n]{0,40}?(\\temp\\|\\appdata\\|\\users\\public\\|%+te?mp%+|%+appdata%+)", re.I)
 _TASK_AS_WINDOWS = re.compile(r"/tn\s+[\\\"']*\\?microsoft\\windows\\", re.I)
 
+# The first commands on a hacked Linux server. "sh -c id" counts, "sh -c identify image.jpg" does not.
+_LINUX_ATTACK = (
+    (re.compile(r"(?:^|[;&|(]|\s-c)\s*[\"']?(?:/usr)?(?:/bin/)?(?:whoami|id|uname\s+-a|cat\s+/etc/(?:passwd|shadow))"
+                r"\s*(?=$|[;&|)\"'])", re.I | re.M), "runs discovery commands (id, whoami, uname)"),
+    (re.compile(r"\b(?:curl|wget)\b[^\n|]{0,300}\|\s*(?:sudo\s+)?(?:/bin/|/usr/bin/)?(?:ba|da|z|a)?sh\b"
+                r"|\b(?:curl|wget)\b[^\n]{0,300}(?:;|&&)\s*(?:chmod\s+\S+|(?:ba|da)?sh)\s+\S*(?:/tmp|/dev/shm)/", re.I),
+     "downloads a script from the internet and runs it"),
+    (re.compile(r"/dev/(?:tcp|udp)/|\bbash\s+-i\b|\b(?:nc|ncat|netcat)\b[^\n]{0,80}\s-[ec]\b", re.I),
+     "opens a remote shell"),
+)
+
 
 def _decoded(command_line: str) -> str:
     """The text of a PowerShell -EncodedCommand (UTF-16LE base64), as far as it can be read."""
@@ -66,6 +80,10 @@ def _decoded(command_line: str) -> str:
 
 def _name(v) -> str:
     return str(v or "").replace("/", "\\").rsplit("\\", 1)[-1].lower()
+
+
+def _linux_server(name: str) -> bool:
+    return name in LINUX_SERVERS or re.sub(r"[\d.]+$", "", name) in LINUX_SERVERS       # php-fpm8.3 -> php-fpm
 
 
 def _fields(fields_text: str) -> dict:
@@ -97,7 +115,7 @@ def critical_from_alert(fields_text: str, server_ancestor: str | None = None) ->
     server started."""
     f = _fields(fields_text)
     server = _name(f.get("process.parent.name") or f.get("process.parent.executable"))
-    server = server if server in SERVER_PROCESSES else (server_ancestor or "")
+    server = server if server in SERVER_PROCESSES or _linux_server(server) else (server_ancestor or "")
     if not server:
         return []
     text = _command_text(f)
@@ -107,7 +125,7 @@ def critical_from_alert(fields_text: str, server_ancestor: str | None = None) ->
               (_HIDDEN, "starts PowerShell with a hidden window"),
               (_CRADLE, "downloads a script from the internet and runs it"),
               (_SCHTASK_CREATE, "creates a scheduled task"))
-    found = [what for rx, what in checks if rx.search(text)]
+    found = [what for rx, what in (_LINUX_ATTACK if _linux_server(server) else checks) if rx.search(text)]
     if not found:
         return []
     return [f"the web/database server process {server} {', '.join(found[:3])}: this is how a web shell is used"]
@@ -140,7 +158,7 @@ def server_in_tree(tool: str, result) -> str | None:
         return None
     for a in result.get("ancestors_oldest_last") or []:
         n = _name(a.get("process.name") if isinstance(a, dict) else None)
-        if n in SERVER_PROCESSES:
+        if n in SERVER_PROCESSES or _linux_server(n):
             return n
     return None
 

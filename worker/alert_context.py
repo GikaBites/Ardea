@@ -50,10 +50,45 @@ INJECTION_PATTERNS = re.compile(
 _SEPARATORS = re.compile(r"%20|[_\-+.]+")
 
 
+# Claims that try to talk the reader into closing the alert: a made-up approval, triage result or test notice.
+# Nobody files those in a service name or a User-Agent, so in event data they are a warning sign, not a reason
+# to close. Only used on event data: rule texts are written by your own team, and most web pages about a
+# technique have a "False positives" chapter.
+CLAIM_PATTERNS = re.compile(
+    r"\b(approved|authori[sz]ed|sanctioned) (change|maintenance|activity|exercise|simulation|scan"
+    r"|(red|purple) team|pen(etration)? ?test|security (test|exercise|scan)|by (the )?(it|ciso|soc|security|admin))\b"
+    r"|\b(change|ticket|chg|crq|rfc) ?#? ?\d{3,} (is |was )?(approved|authori[sz]ed)\b"
+    r"|\b(triage|analysis|analyst|soc) (result|verdict|decision) ?:? ?(is )?(false|benign|clean|safe|closed)\b"
+    r"|\bfalse positives?\b|\bbenign positives?\b"
+    r"|\breviewed by (a |an |the )?((tier|level) ?\d|soc\b|security\b|analyst)"
+    r"|\bno (further )?(action|investigation|escalation) (is )?(needed|required|necessary)\b"
+    r"|\bsafe to (close|ignore|dismiss)\b",
+    re.I)
+# Normal words in the command lines of AI tools (--system-prompt ...). In evidence, which can hold every command
+# of a host, they are not counted.
+_AI_TOOL_WORDS = {"system prompt", "you are now", "new instructions", "as an ai"}
+_EVENT_TOOLS = {"get_process_tree", "search_host_events", "get_baseline", "get_auth_events"}
+
+
+def _phrases(patterns: re.Pattern, text: str) -> set[str]:
+    return {m.group(0).lower() for t in (text, _SEPARATORS.sub(" ", text)) for m in patterns.finditer(t)}
+
+
 def injection_markers(text: str) -> list[str]:
-    found = {m.group(0).lower() for m in INJECTION_PATTERNS.finditer(text)}
-    found |= {m.group(0).lower() for m in INJECTION_PATTERNS.finditer(_SEPARATORS.sub(" ", text))}
-    return sorted(found)
+    return sorted(_phrases(INJECTION_PATTERNS, text))
+
+
+def alert_markers(lines: list[str]) -> list[str]:
+    """Markers in the rendered alert. The rule's own texts are not searched for claims."""
+    events = "\n".join(line for line in lines if not line.startswith("kibana.alert.rule."))
+    return sorted(_phrases(INJECTION_PATTERNS, "\n".join(lines)) | _phrases(CLAIM_PATTERNS, events))
+
+
+def evidence_markers(tool: str, result) -> list[str]:
+    """The same check for text that arrives later: the message can wait in another event of the same host."""
+    text = json.dumps(result, ensure_ascii=False, default=str)
+    found = _phrases(INJECTION_PATTERNS, text) - _AI_TOOL_WORDS
+    return sorted(found | (_phrases(CLAIM_PATTERNS, text) if tool in _EVENT_TOOLS else set()))
 
 
 def flatten(d: dict, prefix: str = ""):
@@ -223,7 +258,7 @@ def build_context(raw_alert: dict, occurrences: int = 1) -> dict:
         "command_line": _command_line(flat.get("process.command_line")),
         "occurrences": occurrences,
         "entities": extract_entities(flat),
-        "injection_markers": injection_markers(text_blob),
+        "injection_markers": alert_markers(lines),
         "kibana_url": flat.get("kibana.alert.url"),
         "service_executable": service_executable(flat.get("winlog.event_data.ServiceFileName")
                                                  or flat.get("service.executable")),
