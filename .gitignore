@@ -15,3 +15,6 @@ backups/
 # Support bundles (logs of your installation)
 ardea-support-*.tar.gz
 ardea-support-*.tar.gz.part
+
+# The built live demo (live-demo/build.py)
+live-demo/dist/

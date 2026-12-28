@@ -93,7 +93,7 @@ services:
       VERIFY_CLOSURES: ${VERIFY_CLOSURES:-}
       FEEDBACK_EXAMPLES: ${FEEDBACK_EXAMPLES:-}
       MIN_CONFIDENCE_TO_CLOSE: ${MIN_CONFIDENCE_TO_CLOSE:-}
-      # Notifications (see README "True Positive notifications")
+      # Notifications (see docs/connect.md "True Positive notifications")
       NOTIFY_CHANNELS: ${NOTIFY_CHANNELS:-}
       NOTIFY_VERDICTS: ${NOTIFY_VERDICTS:-}
       NOTIFY_MIN_SEVERITY: ${NOTIFY_MIN_SEVERITY:-}
@@ -112,7 +112,7 @@ services:
       NTFY_TOPIC: ${NTFY_TOPIC:-}
       NTFY_TOKEN: ${NTFY_TOKEN:-}
       NTFY_PROXY: ${NTFY_PROXY:-}
-      # Pro integrations (README "Integrations")
+      # Pro integrations (docs/connect.md "Integrations")
       NOTIFY_PROXY: ${NOTIFY_PROXY:-}
       SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
       TEAMS_WEBHOOK_URL: ${TEAMS_WEBHOOK_URL:-}
@@ -125,12 +125,12 @@ services:
       JIRA_ISSUE_TYPE: ${JIRA_ISSUE_TYPE:-}
       THEHIVE_URL: ${THEHIVE_URL:-}
       THEHIVE_API_KEY: ${THEHIVE_API_KEY:-}
-      # Pro scheduled reports (README "Reports and insights")
+      # Pro scheduled reports (docs/using.md "Reports and insights")
       ARDEA_REPORTS: ${ARDEA_REPORTS:-}
       ARDEA_REPORT_TO: ${ARDEA_REPORT_TO:-}
       ARDEA_MINUTES_PER_ALERT: ${ARDEA_MINUTES_PER_ALERT:-}
       ARDEA_BRAND_NAME: ${ARDEA_BRAND_NAME:-}
-      # Web search (see README "Enabling web search safely")
+      # Web search (see docs/connect.md "Web search")
       WEB_SEARCH_PROVIDER: ${WEB_SEARCH_PROVIDER:-}
       WEB_SEARCH_DRY_RUN: ${WEB_SEARCH_DRY_RUN:-}
       WEB_SEARCH_KINDS: ${WEB_SEARCH_KINDS:-}
@@ -143,9 +143,10 @@ services:
       EGRESS_PROXY: ${EGRESS_PROXY:-}
       INTERNAL_DOMAINS: ${INTERNAL_DOMAINS:-}
       SENSITIVE_TERMS: ${SENSITIVE_TERMS:-}
-      # Edition (README "Editions"). Empty = Community.
+      # Edition (docs/editions.md). Empty = Community.
       ARDEA_LICENSE_KEY: ${ARDEA_LICENSE_KEY:-}
       ARDEA_LICENSE_PROXY: ${ARDEA_LICENSE_PROXY:-}
+      ARDEA_TRIAL: ${ARDEA_TRIAL:-}            # off = no 30-day Pro trial: the free Community edition at once
     volumes:
       - ./worker/playbooks.yaml:/app/playbooks.yaml:ro    # edit playbooks without rebuilding (hot-reloaded)
       - ./siems:/app/siems:ro            # siems.json (+ CA certificates) for several SIEMs

@@ -50,8 +50,7 @@
 		<p>{{ product_name }} groups alerts that belong together: the same host or the same user account within an hour, followed across hosts. You see one incident with one timeline, how far it spread, and which parts already need a person.</p>
 		<ul><li>Spot an attack moving from host to host through one account</li><li>Handle a noisy burst once, not alert by alert</li><li>Every alert keeps its own verdict and evidence; nothing about triage changes</li></ul>
 		{% endif %}
-		<p class="ins-locked__cta">This installation runs the {{ edition | capitalize }} edition. {% if g.user.role == "admin" %}Add a {{ needs | capitalize }} licence key under <a href="/admin/settings/licence">Settings → Licence</a> to switch it on.{% else %}Ask your administrator about upgrading.{% endif %}
-			<a href="https://ardeasecurity.com/#pricing" target="_blank" rel="noopener">See the editions and prices</a></p>
+		{% include "_locked_cta.html" %}
 	</section>
 	{% else %}
 	{% if error %}<div class="alert alert-danger py-2" role="alert">{{ error }}</div>{% endif %}

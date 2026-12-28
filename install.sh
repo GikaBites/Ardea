@@ -189,5 +189,8 @@ else
 fi
 echo
 echo "  Then open Settings → Start here: it shows what is left to set up (your Elastic SIEM and its two keys)."
+if [ "$NEW_ENV" = 1 ] && ! grep -qE '^ARDEA_LICENSE_KEY=.+' .env && [ ! -s license/ardea.license ]; then
+    echo "  The Pro features are on for the first 30 days, free. After that Ardea is the free Community edition."
+fi
 echo "  The browser warns about the certificate until you install Ardea's root certificate:"
 echo "    $SUDO docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./ardea-root-ca.crt"

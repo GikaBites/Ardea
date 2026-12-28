@@ -155,6 +155,69 @@ def test_users_page_shows_edition():
     assert re.search(r"Edition: <span[^>]*>Community</span>", html) and "Several SIEMs: off" in html
 
 
+def set_trial(hours, started=True, notice=None):
+    set_license("pro", hours)
+    with auth.engine.begin() as c:
+        c.execute(text("""UPDATE license_state SET source = 'trial', trial_notice = :n,
+                                 trial_ends_at = CASE WHEN :s THEN valid_until END WHERE id = 1"""),
+                  {"s": started, "n": notice})
+    editions.reset_cache()
+
+
+@pytest.fixture
+def no_trial():
+    yield
+    with auth.engine.begin() as c:
+        c.execute(text("UPDATE license_state SET trial_ends_at = NULL, trial_notice = NULL"))
+    editions.reset_cache()
+
+
+def test_trial_licence_page_shows_the_days_and_what_happens_after(no_trial):
+    user("trial.admin", "admin")
+    c = app_module.app.test_client()
+    set_trial(24 * 22 + 3)
+    html = get(c, "/admin/settings/licence", sso="trial.admin").get_data(as_text=True)
+    assert "Free trial" in html and "23 days left" in html and "no data is deleted" in html
+    assert "You use 0 of 6 Pro features" in html and "Keep Pro for €49 a month" in html
+    assert get(c, "/api/status", sso="trial.admin").get_json()["trial"] == 23
+    assert get(c, "/incidents", sso="trial.admin").get_data(as_text=True).count("PRO feature") == 0
+    assert "not in the free trial" in get(c, "/admin/settings/playbooks", sso="trial.admin").get_data(as_text=True)
+    set_trial(24 * 30, started=False)
+    html = get(c, "/admin/settings/licence", sso="trial.admin").get_data(as_text=True)
+    assert "The clock starts with Ardea" in html
+    assert get(c, "/api/status", sso="trial.admin").get_json()["trial"] is None      # nothing to count down yet
+
+
+def test_only_admins_see_the_trial_countdown(no_trial):
+    set_trial(24 * 5)
+    assert get(app_module.app.test_client(), "/api/status", sso=user("sso.analyst")).get_json()["trial"] is None
+
+
+def test_after_the_trial_locked_pages_say_what_comes_back(no_trial):
+    with app_module.app.test_request_context():
+        set_trial(-1, notice=1)
+        assert editions.edition() == "community" and not editions.has("incidents")
+        assert editions.trial()["on"] is False
+        set_trial(-1, notice=0)                              # a licence was used, there was no trial
+        assert editions.trial() is None
+    set_trial(24, notice=1)                                  # signed in while single sign-on still works
+    c = app_module.app.test_client()
+    user("trial.admin", "admin")
+    get(c, "/", sso="trial.admin")
+    with auth.engine.begin() as conn:
+        conn.execute(text("UPDATE license_state SET valid_until = NOW() - interval '1 day', trial_ends_at = NOW() - interval '1 day'"))
+    editions.reset_cache()
+    html = get(c, "/incidents").get_data(as_text=True)
+    assert "You had this until" in html and "Get Ardea Pro for €49 a month" in html
+
+
+def test_no_trial_no_countdown():
+    set_license("pro")
+    assert editions.trial() is None and editions.has("playbook_pack")
+    set_license("community", None)
+    assert editions.trial() is None
+
+
 def test_per_user_siem_restrictions_survive_a_lapsed_licence():
     """A lapsed licence must never widen what a user can see."""
     set_license("community", None)

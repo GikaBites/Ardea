@@ -14,7 +14,8 @@ Where the licence comes from (first match wins):
      activates it once (one activation per installation) and re-validates it every 24 h (through
      ARDEA_LICENSE_PROXY, or EGRESS_PROXY, if set). Only the key, the store's id and an installation name
      are sent; no alert data ever goes to the licence server.
-  3. nothing: Community.
+  3. nothing: every installation has Pro free for its first 30 days (TRIAL), then Community. The clock starts
+     with the first verdict. It needs no key and contacts nobody. ARDEA_TRIAL=off skips it.
 
 If the licence server cannot be reached, the last good result stays valid for 30 days. If the server
 says the key is no longer valid (refunded, subscription ended), the paid features stay on for 72 more
@@ -69,6 +70,9 @@ FEATURES = {                     # feature -> lowest edition that has it
     "host_watch": "msp",             # warning when a watched host goes quiet
     "templates": "msp",              # settings templates applied across customer SIEMs
 }
+NOT_IN_TRIAL = {"playbook_pack"}     # the pack server asks for a licence key
+TRIAL = timedelta(days=30)
+TRIAL_NOTICES = (7, 1)               # days before the end on which the team gets a message
 GRACE_UNREACHABLE = timedelta(days=30)
 GRACE_INVALID = timedelta(hours=72)
 CHECK_EVERY = timedelta(hours=24)
@@ -95,11 +99,15 @@ CREATE TABLE IF NOT EXISTS license_state (
     last_ok_at      TIMESTAMPTZ,
     last_checked_at TIMESTAMPTZ,
     last_error      TEXT,
+    trial_ends_at   TIMESTAMPTZ,
+    trial_notice    INT,
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 )"""
+UPGRADES = ("ALTER TABLE license_state ADD COLUMN IF NOT EXISTS trial_ends_at TIMESTAMPTZ",
+            "ALTER TABLE license_state ADD COLUMN IF NOT EXISTS trial_notice INT")
 
 # The edition this process currently runs as. Refreshed from the database by sync().
-_state = {"tier": "community", "read_at": 0.0}
+_state = {"tier": "community", "trial": False, "read_at": 0.0}
 
 
 class LicenseUnreachable(Exception):
@@ -125,15 +133,22 @@ def tier() -> str:
     return _state["tier"]
 
 
+def label() -> str:
+    """What this installation runs, for messages."""
+    return "the free Pro trial" if _state["trial"] else _state["tier"].title()
+
+
 def has(feature: str) -> bool:
+    if _state["trial"] and feature in NOT_IN_TRIAL:
+        return False
     return _RANK[_state["tier"]] >= _RANK[FEATURES[feature]]
 
 
-def set_tier(value: str):
+def set_tier(value: str, trial: bool = False):
     """Tests and the eval runner."""
     if value not in _RANK:
         raise ValueError(value)
-    _state.update(tier=value, read_at=time.monotonic())
+    _state.update(tier=value, trial=trial, read_at=time.monotonic())
 
 
 def sync(conn, max_age: float = 60.0) -> str:
@@ -147,9 +162,10 @@ def sync(conn, max_age: float = 60.0) -> str:
     except Exception:
         log.exception("cannot read license_state")
         return _state["tier"]
-    if new != _state["tier"]:
-        log.warning("edition is now %s", new.upper())
-    _state.update(tier=new, read_at=time.monotonic())
+    trial = new != "community" and row["source"] == "trial"
+    if (new, trial) != (_state["tier"], _state["trial"]):
+        log.warning("edition is now %s%s", new.upper(), " (free trial)" if trial else "")
+    _state.update(tier=new, trial=trial, read_at=time.monotonic())
     return new
 
 
@@ -340,6 +356,8 @@ def ensure_schema(conn):
     with conn.transaction():
         conn.execute("SELECT pg_advisory_xact_lock(%s)", (_LOCK,))
         conn.execute(SCHEMA)
+        for statement in UPGRADES:
+            conn.execute(statement)
         conn.execute("INSERT INTO license_state (id, install_id) VALUES (1, %s) ON CONFLICT (id) DO NOTHING",
                      (uuid.uuid4().hex,))
 
@@ -355,6 +373,7 @@ def refresh(conn, force: bool = False) -> dict:
         with conn.transaction():
             conn.execute("SELECT pg_advisory_xact_lock(%s)", (_LOCK,))       # one worker checks at a time
             _refresh(conn, force)
+            _trial(conn)
     except Exception:
         log.exception("licence check failed")
     _state["read_at"] = 0.0
@@ -426,6 +445,93 @@ def _refresh(conn, force: bool):
             last_error=None)
     if not same_key or row["tier"] != info["tier"]:
         log.warning("licence accepted: %s (%s)", info["tier"].upper(), info["product"])
+
+
+def _trial(conn):
+    """Pro, free, for the first 30 days of an installation without a licence. The clock starts with the first
+    verdict, so setting up Elastic and the model costs no trial days. A licence that was ever accepted ends it."""
+    now = datetime.now(timezone.utc)
+    row = conn.execute("SELECT * FROM license_state WHERE id = 1").fetchone()
+    ends = row["trial_ends_at"]
+    on_trial = row["source"] == "trial"        # still so from the last time, if a key that was not accepted is not due
+    if effective_tier(row, now) != "community" and not on_trial:
+        if ends is None:
+            _update(conn, trial_ends_at=now, trial_notice=0)      # 0: there was no trial
+        return
+    if appsettings.env("ARDEA_TRIAL", "on") == "off" or (ends is not None and ends <= now):
+        if on_trial:
+            _update(conn, tier="community", source="none", status=None, product=None, expires_at=None, valid_until=None)
+        return
+    if ends is None:
+        ends = now + TRIAL
+        if conn.execute("SELECT 1 FROM triage_results LIMIT 1").fetchone():
+            _update(conn, trial_ends_at=ends)
+            log.warning("Pro is free until %s, then this installation becomes the free Community edition",
+                        f"{ends:%d %B %Y}")
+    _update(conn, tier="pro", source="trial", status="trial", product="Ardea Pro, free trial", customer=None,
+            expires_at=ends, valid_until=ends)
+
+
+def trial_uses(conn) -> list[str]:
+    """What stops when the trial ends, of the things this installation really uses."""
+    def number(sql):
+        return conn.execute(sql).fetchone()["n"]
+
+    out = []
+    if appsettings.env("NOTIFY_CHANNELS"):
+        out.append("messages about real attacks to your team, this one included")
+    if appsettings.env("DIGEST_TIME", "off") != "off":
+        out.append("the daily summary")
+    if appsettings.env("ARDEA_REPORTS", "off") != "off":
+        out.append("the report e-mails")
+    if conn.execute("SELECT to_regclass('public.auth_events') AS t").fetchone()["t"] and \
+            number("SELECT count(*) AS n FROM auth_events WHERE event = 'sso_login' AND created_at > NOW() - interval '30 days'"):
+        out.append("single sign-on: people sign in with their Ardea password again (an admin can reset it on the Users page)")
+    rules = [r for r in appsettings.isolation_rules() if r.get("enabled", True)]
+    if rules and appsettings.env("ISOLATION_MODE", "practice") == "on":
+        out.append("isolation rules: no machine is isolated by itself any more")
+    if n := number("SELECT count(*) AS n FROM suppressions WHERE revoked_at IS NULL AND expires_at > NOW()"):
+        out.append(f"{n} suppression{'s' if n != 1 else ''}: those alerts are investigated again")
+    if number("SELECT count(*) AS n FROM alert_work"):
+        out.append("the queue with its deadlines (notes and history are kept)")
+    return out
+
+
+def tell_trial_end(conn, send=None) -> int | None:
+    """One message 7 days and one message 1 day before the trial ends, so nothing stops by surprise.
+    Returns the days in the message, or None if nothing was sent. Never raises: it must not stop triage."""
+    try:
+        return _tell_trial_end(conn, send)
+    except Exception:
+        log.exception("cannot send the message about the end of the trial")
+        return None
+
+
+def _tell_trial_end(conn, send) -> int | None:
+    row = conn.execute("SELECT * FROM license_state WHERE id = 1").fetchone()
+    if not row or row["source"] != "trial" or row["trial_ends_at"] is None or not appsettings.env("NOTIFY_CHANNELS"):
+        return None
+    left = row["trial_ends_at"] - datetime.now(timezone.utc)
+    due = [d for d in TRIAL_NOTICES if timedelta(0) < left <= timedelta(days=d)
+           and (row["trial_notice"] is None or d < row["trial_notice"])]
+    if not due:
+        return None
+    days = min(due)
+    uses = trial_uses(conn)
+    _update(conn, trial_notice=days)
+    if send is None:
+        import notifier
+        send = notifier.send_message
+    ends = row["trial_ends_at"].astimezone()
+    body = (f"On {ends:%d/%m/%Y} at {ends:%H:%M} Ardea becomes the free Community edition by itself. Triage, the "
+            "verdicts and every safety check stay the same, and no data is deleted.\n\nThis stops:\n"
+            + "\n".join(f"- {use}" for use in uses)
+            + "\n\nTo keep it, get a licence: https://ardeasecurity.com/#pricing")
+    for channel, error in send("licence", f"Your free Pro trial ends {'tomorrow' if days == 1 else f'in {days} days'}",
+                               body, None, False):
+        if error:
+            log.error("trial message via %s failed: %s", channel, error)
+    return days
 
 
 if __name__ == "__main__":      # `docker compose exec worker python licensing.py` -> check now and show the result

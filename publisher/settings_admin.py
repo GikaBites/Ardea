@@ -1015,14 +1015,52 @@ def _setting(snap, name) -> str:
     return "set" if env else ""
 
 
+def _trial_steps(conn, snap) -> list[dict]:
+    """The Pro features worth trying before the free trial ends, and what this installation did with each."""
+    def count(sql):
+        return conn.execute(sql).fetchone()
+
+    def step(title, href, done, used, unused):
+        return {"title": title, "href": href, "done": bool(done), "detail": used if done else unused}
+
+    def many(n, one):
+        return f"{n} {one}{'s' if n != 1 else ''}"
+
+    channels = [c for c in _setting(snap, "NOTIFY_CHANNELS").split(",") if c.strip()]
+    queue = count("SELECT count(*) AS n FROM alert_work")["n"]
+    asked = count("SELECT count(*) AS n FROM alert_questions WHERE status = 'done'")["n"]
+    supp = count("SELECT count(*) AS n, COALESCE(sum(hits), 0) AS hits FROM suppressions")
+    rules = _json_list(snap, A.ISOLATION_RULES_KEY)
+    digest = _setting(snap, "DIGEST_TIME") or "off"
+    return [
+        step("Hear about real attacks at once", "/admin/settings/notifications", channels,
+             f"Sent by {', '.join(channels)}.", "By e-mail, Slack, Teams or your phone."),
+        step("Give alerts an owner and a deadline", "/queue", queue,
+             f"{many(queue, 'alert')} handled in the queue.", "See who works on what, and what is overdue."),
+        step("Ask a question about an alert", "/", asked, f"{many(asked, 'answer')} from the evidence.",
+             "Open an alert and choose Ask about this alert."),
+        step("Close a harmless pattern for good", "/insights/suppressions", supp["n"],
+             f"{many(supp['n'], 'suppression')} closed {many(supp['hits'], 'alert')}.",
+             "Ardea suggests patterns your team keeps closing."),
+        step("Cut an attacked machine off the network by itself", "/admin/settings/siems#isolation", rules,
+             f"{many(len(rules), 'isolation rule')}.", "Start in practice mode: it only shows what it would do."),
+        step("Get a summary every morning", "/admin/settings/monitoring", digest != "off", f"Every day at {digest}.",
+             "What came in, what was closed, what still needs a person."),
+    ]
+
+
 def _overview(conn, snap) -> list[dict]:
     """The 'Start here' checklist: one row per area, with a plain state and what to do."""
     lic = _main()._license_view()
     rows = []
     ed = lic.get("edition", "community")
+    trial = editions.trial()
     rows.append({"key": "licence", "title": "Licence", "state": "problem" if lic.get("last_error") and ed == "community"
                  and (_setting(snap, "ARDEA_LICENSE_KEY") or _setting(snap, "ARDEA_LICENSE_OFFLINE")) else "done",
-                 "detail": (f"{ed.upper()} edition" + (f". Problem: {lic['last_error']}" if lic.get("last_error") else "")
+                 "detail": ("The Pro features are on, free for 30 days. " +
+                            (f"{trial['days']} day{'s' if trial['days'] != 1 else ''} left." if trial["started"] else
+                             "The clock starts with the first verdict.") if trial and trial["on"] else
+                            f"{ed.upper()} edition" + (f". Problem: {lic['last_error']}" if lic.get("last_error") else "")
                             if ed != "community" else
                             "Free Community edition." + (f" Your licence is not accepted: {lic['last_error']}"
                                                          if lic.get("last_error") and (_setting(snap, "ARDEA_LICENSE_KEY")
@@ -1071,6 +1109,7 @@ def _overview(conn, snap) -> list[dict]:
                  "state": "locked" if not editions.has("playbook_pack") else ("done" if packs["current"] else "todo"),
                  "detail": (f"Version {packs['current']['version']} installed." if packs["current"] else
                             "Not installed yet: one click on the Playbook pack page.") if editions.has("playbook_pack")
+                 else "Comes with a Pro or MSP licence, not with the free trial." if trial and trial["on"]
                  else "Comes with Pro and MSP."})
     digest = _setting(snap, "DIGEST_TIME") or "off"
     rows.append({"key": "monitoring", "title": "Daily summary", "state": "locked" if not editions.has("digest") else
@@ -1216,6 +1255,7 @@ def _render(group, status=200, error=None, notes=None, edit=None, form=None, tem
         audit = conn.execute("""SELECT at, actor, name, action FROM settings_audit
                                 ORDER BY id DESC LIMIT 40""").fetchall() if group == "audit" else []
         packs = _packs_state(conn) if group == "playbooks" else None
+        trial_steps = _trial_steps(conn, snap) if group == "licence" and editions.trial() else []
     fields = [_field_state(f, snap) for f in A.FIELDS if f.group == group]
     if form is not None and group not in ("siems", "overview", "audit"):
         fields = [_posted(st, form) for st in fields]
@@ -1252,7 +1292,7 @@ def _render(group, status=200, error=None, notes=None, edit=None, form=None, tem
         siems=siems, edit=edit, ev=ev, kibana=kibana_keys.requests() if group == "siems" else None, packs=packs, templates=templates, template=template, tv=tv,
         leftovers=leftovers, iso=iso, can_templates=editions.has("templates"), can_integrations=editions.has("integrations"), pack_feature=editions.has("playbook_pack"),
         has_key=bool(snap["meta"]), error=error, notes=notes or [], audit=audit,
-        workers=snap["status"], logo=bool(logo), needs_password=not g.user.get("sso"),
+        workers=snap["status"], logo=bool(logo), needs_password=not g.user.get("sso"), trial_steps=trial_steps,
         msp=editions.has("multi_siem"), edition=editions.edition(), license=_main()._license_view()), status
 
 

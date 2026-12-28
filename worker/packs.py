@@ -119,8 +119,8 @@ def install_latest(conn, actor: str) -> tuple[bool, str]:
     """The "Install the latest pack" button and the daily automatic update. Never raises."""
     try:
         if not licensing.has("playbook_pack"):
-            raise PackUnavailable(f"The playbook pack needs Ardea Pro or MSP (this installation runs "
-                                  f"{licensing.tier().title()}).")
+            raise PackUnavailable(f"The playbook pack needs Ardea Pro or MSP with a licence (this installation runs "
+                                  f"{licensing.label()}).")
         doc, version = fetch_latest(conn)
         if doc is None:
             ok, detail = True, f"Pack {version} is installed: it is the newest."
@@ -154,7 +154,7 @@ def check_uploads(conn):
         status, detail, version, summ = "rejected", "", None, None
         try:
             if not licensing.has("playbook_pack"):
-                raise PackUnavailable(f"needs Ardea Pro or MSP (this installation runs {licensing.tier().title()})")
+                raise PackUnavailable(f"needs Ardea Pro or MSP with a licence (this installation runs {licensing.label()})")
             payload = playbooks.load_pack_doc(json.loads(row["content"]))
             version, summ = payload["version"], json.dumps(summary(payload))
             dup = conn.execute("SELECT 1 FROM playbook_packs WHERE status = 'installed' AND version = %s",

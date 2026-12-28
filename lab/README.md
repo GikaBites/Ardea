@@ -82,7 +82,7 @@ A recorded run with the default model on a 4-core CPU, every step shown, is at
 
 The lab uses fixed passwords (`ardea-lab`) and plain HTTP between its containers. That is fine for a lab
 reachable only from your computer, never for real data. To run Ardea on real alerts, use the
-[normal install](../README.md#installation): it works with the free Elastic licence.
+[normal install](../docs/install.md): it works with the free Elastic licence.
 
 ## How it is built
 

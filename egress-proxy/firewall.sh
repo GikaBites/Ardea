@@ -4,7 +4,7 @@
 # the searxng container or the egress proxy (allowlist in squid.conf).
 #
 # Run as root on the DOCKER HOST after `docker compose up` (Docker recreates DOCKER-USER on restart,
-# so install it as a systemd unit, see README). Re-running it is safe (it rebuilds its own chain).
+# so install it as a systemd unit, see docs/connect.md). Re-running it is safe (it rebuilds its own chain).
 #
 #   sudo ELASTIC=10.0.0.5:9200 OLLAMA=10.0.0.11:11434 SMTP=10.0.0.25:587 ./egress-proxy/firewall.sh
 #   sudo ./egress-proxy/firewall.sh --remove

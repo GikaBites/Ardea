@@ -1,7 +1,7 @@
 # How Ardea works
 
 This document describes Ardea's architecture, how an alert moves through the system, how the LLM
-investigation is controlled, and the security model. Installation is covered in [README.md](README.md).
+investigation is controlled, and the security model. Installation is covered in [docs/install.md](docs/install.md).
 
 ---
 

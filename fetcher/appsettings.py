@@ -79,6 +79,10 @@ FIELDS = [
     Field("ARDEA_LICENSE_PROXY", "licence", "Proxy for the licence check", "url",
           "Only if this server reaches the internet through a proxy.", advanced=True,
           example="http://egress-proxy:3128"),
+    Field("ARDEA_TRIAL", "licence", "Free Pro trial", "choice",
+          "Without a licence, Ardea has the Pro features for 30 days, counted from its first verdict. After that it "
+          "is the free Community edition. Switch the trial off to use Community now.", "on",
+          (("on", "On: Pro features for 30 days"), ("off", "Off: free Community edition")), advanced=True),
     # Playbook pack (Pro / MSP)
     Field("ARDEA_PACK_AUTO_UPDATE", "playbooks", "Install new packs automatically", "bool",
           "Once a day Ardea checks for a newer pack and installs it. Only your licence key is sent.", "true",

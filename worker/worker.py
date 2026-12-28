@@ -414,6 +414,7 @@ def run_worker():
                 db.reap_stale_leases(conn)
                 db.cache_purge(conn)
                 licensing.refresh(conn)          # only contacts the licence server when a check is due
+                licensing.tell_trial_end(conn)   # a message 7 days and 1 day before the free Pro trial ends
                 reports.run_due(conn)            # scheduled report e-mails (Pro), once per period
                 health.run_due(conn)             # silent-source alarm (Pro), every 15 minutes
                 digest.run_due(conn)             # daily handover digest (Pro), at DIGEST_TIME

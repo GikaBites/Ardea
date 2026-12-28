@@ -1,7 +1,7 @@
 # Ardea Pro and MSP licence terms
 
 > **DRAFT — not yet reviewed by a lawyer. Have it checked before the first sale.**
-> Version 2026-11 · Ardea™ ("we") is operated by George Karantonas, trading as Ardea · support@ardeasecurity.com
+> Version 2026-12 · Ardea™ ("we") is operated by George Karantonas, trading as Ardea · support@ardeasecurity.com
 
 These terms apply when you buy Ardea Pro or Ardea MSP ("the paid editions"). The Ardea source code
 itself stays under the Elastic License 2.0 (LICENSE). Where these terms grant you more rights than the
@@ -17,6 +17,10 @@ Elastic License 2.0, these terms win for the paid editions.
   within one working day of your order.
 - **The Ardea playbook pack** (`*.ardpack` files) and its updates while your subscription or offline licence runs.
 - **E-mail support** on a best-effort basis (no guaranteed response time).
+
+**Free trial.** Every new installation has the Pro features, without the playbook pack, switched on for its
+first 30 days, counted from its first verdict. It is free, needs no key and no payment details, and ends by
+itself: Ardea then becomes the free Community edition and no data is deleted.
 
 ## 2. What you may do
 

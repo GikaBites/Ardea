@@ -264,7 +264,7 @@ def inject_brand():
     brand = current_brand()
     return {"brand": brand, "product_name": brand["name"] if brand else "Ardea", "demo_mode": demo.ENABLED,
             "source_alarms": source_alarms(getattr(g, "user", None)),
-            "queue_on": _queue_on()}
+            "queue_on": _queue_on(), "trial": editions.trial(), "prices": editions.PRICES}
 
 
 def _queue_on() -> bool:
