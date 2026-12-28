@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- This page cannot send your data anywhere: the policy below allows no connection to any server. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-C44mHjSLMy1s9PeUZEdVS/bAUU3qWx42h8GDsFRx7K4='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Alert noise check for Elastic Security and Wazuh: free, in your browser · Ardea</title>
+<link rel="canonical" href="https://ardeasecurity.com/alert-noise-check">
+<meta name="description" content="Paste one query result and see how many hours your SIEM alerts cost, which rules make the most noise and how many alerts are repeats. Free, one minute, and nothing leaves your browser.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Ardea">
+<meta property="og:url" content="https://ardeasecurity.com/alert-noise-check">
+<meta property="og:title" content="How many hours do your SIEM alerts cost you?">
+<meta property="og:description" content="Paste one query result and see the hours, the noisiest rules and the repeats. Free, one minute, nothing leaves your browser.">
+<meta property="og:image" content="https://ardeasecurity.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="https://ardeasecurity.com/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+:root { --bg:#f6f7fb; --surface:#fff; --ink:#10182b; --ink-2:#3f4a64; --muted:#687390; --line:#e1e5ef; --accent:#4757d6; --accent-ink:#fff; --accent-soft:#eceffe; --rest:#c3cadb; --code:#10182b; --code-ink:#dfe6f7; --bad:#b3261e; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0b111c; --surface:#121b2c; --ink:#e7ecf7; --ink-2:#b3bdd3; --muted:#8994ae; --line:#223049; --accent:#8fa2ff; --accent-ink:#0b111c; --accent-soft:rgba(143,162,255,.13); --rest:#43506d; --code:#080d17; --code-ink:#c9d3ea; --bad:#ff9d94; } }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--ink); font:400 17px/1.6 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing:antialiased }
+a { color:var(--accent) }
+.wrap { max-width:1000px; margin:0 auto; padding:0 18px }
+.top { border-bottom:1px solid var(--line); background:var(--surface) }
+.top .wrap { display:flex; align-items:center; justify-content:space-between; padding-top:14px; padding-bottom:14px }
+.brand { display:flex; align-items:center; gap:10px; font:700 20px "Manrope", "Inter", sans-serif; color:var(--ink); text-decoration:none }
+.brand svg { width:28px; height:28px }
+.top nav { display:flex; gap:18px; font-size:.95rem }
+.top nav a { text-decoration:none }
+h1, h2, h3, .big { font-family:"Manrope", "Inter", sans-serif; letter-spacing:-.015em; line-height:1.15; margin:0 }
+h1 { font-size:clamp(2rem, 5.2vw, 3rem); max-width:17ch; margin-top:44px }
+.lead { font-size:1.15rem; color:var(--ink-2); max-width:60ch; margin:14px 0 10px }
+.safe { color:var(--ink-2); font-size:.95rem; max-width:70ch; margin:0 0 26px }
+.safe svg { width:16px; height:16px; vertical-align:-2px; margin-right:6px; color:var(--accent) }
+.card { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:20px 22px }
+.steps { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px }
+.steps h2, .steps label { font:700 1.1rem "Manrope", "Inter", sans-serif; display:block; margin:0 0 6px }
+.steps p { margin:0 0 12px; color:var(--ink-2); font-size:.95rem }
+.tabs { display:inline-flex; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--surface); margin-bottom:16px }
+.tabs button { border:0; background:none; color:var(--ink-2); font:600 .95rem "Inter", sans-serif; padding:10px 18px; cursor:pointer }
+.tabs button[aria-pressed=true] { background:var(--accent); color:var(--accent-ink) }
+pre { margin:0 0 12px; height:190px; overflow:auto; background:var(--code); color:var(--code-ink); border-radius:10px; padding:12px 14px; font:400 12.5px/1.5 "JetBrains Mono", ui-monospace, monospace; white-space:pre }
+textarea { display:block; width:100%; height:190px; margin:0 0 12px; padding:12px 14px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--ink); font:400 12.5px/1.5 "JetBrains Mono", ui-monospace, monospace; resize:vertical }
+.btn { display:inline-block; border:1px solid var(--accent); background:var(--accent); color:var(--accent-ink); font:600 1rem "Inter", sans-serif; text-decoration:none; padding:11px 18px; border-radius:10px; cursor:pointer }
+.btn.plain { background:none; color:var(--accent); border-color:var(--line) }
+.error { color:var(--bad); font-size:.95rem; margin:10px 0 0 }
+:focus-visible { outline:3px solid var(--accent); outline-offset:2px }
+#result { margin:26px 0 0 }
+.tag { display:inline-block; font-size:.85rem; font-weight:600; color:var(--ink-2); background:var(--accent-soft); border-radius:6px; padding:3px 9px; margin-bottom:12px }
+.head { display:grid; grid-template-columns:1.35fr 1fr; gap:24px; align-items:end }
+.big { font-size:clamp(2.8rem, 9vw, 4.6rem); font-weight:800 }
+.big + p { margin:6px 0 0; font-size:1.1rem; color:var(--ink-2); max-width:44ch }
+.dials label { display:block; font-size:.92rem; color:var(--ink-2); margin-bottom:12px }
+.dials output { font-weight:600; color:var(--ink) }
+.dials input[type=range] { width:100%; accent-color:var(--accent); display:block; margin-top:4px }
+.dials input[type=number] { width:6.5em; font:600 1rem "Inter", sans-serif; padding:7px 9px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--ink) }
+.facts { display:grid; grid-template-columns:repeat(3, 1fr); gap:14px; margin:24px 0; padding:18px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line) }
+.facts b { display:block; font:800 1.6rem "Manrope", "Inter", sans-serif }
+.facts span { color:var(--ink-2); font-size:.95rem }
+#result h3 { font-size:1.15rem; margin:24px 0 4px }
+.key { font-size:.88rem; color:var(--muted); margin:0 0 12px }
+.key i { display:inline-block; width:11px; height:11px; border-radius:3px; margin:0 5px 0 0; vertical-align:-1px }
+.key i.rep, .bar .rep { background:var(--accent) }
+.key i.rest, .bar .rest { background:var(--rest) }
+.key i + i, .key span + i { margin-left:14px }
+.rule { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 14px; margin:0 0 12px; font-size:.95rem }
+.rule .name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.rule .num { color:var(--ink-2); font-variant-numeric:tabular-nums }
+.bar { grid-column:1/-1; display:flex; gap:2px; height:12px }
+.bar span { border-radius:4px; min-width:3px }
+ol.fix { padding-left:1.3em; margin:8px 0 0 } ol.fix li { margin-bottom:8px; color:var(--ink-2) } ol.fix b { color:var(--ink) }
+code { font:400 .88em "JetBrains Mono", ui-monospace, monospace; background:var(--accent-soft); padding:1px 5px; border-radius:5px; color:var(--ink); overflow-wrap:anywhere }
+.row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:16px }
+.row small { color:var(--muted) }
+.next { margin:26px 0 0; background:#10182b; border-radius:16px; padding:28px 26px; color:#dfe6f7 }
+.next h2 { color:#fff; font-size:1.6rem } .next p { max-width:62ch; margin:10px 0 0; color:#c0cadf }
+.next .btn { background:#8fa2ff; border-color:#8fa2ff; color:#0b111c } .next .btn.plain { background:none; color:#e7ecf7; border-color:#4a5878 }
+.about { margin:40px 0 60px; color:var(--ink-2) } .about h2 { font-size:1.25rem; color:var(--ink); margin:26px 0 6px } .about p { margin:0 0 10px; max-width:72ch }
+footer { border-top:1px solid var(--line); color:var(--muted); font-size:.9rem; padding:24px 0 40px }
+footer .wrap { display:flex; flex-wrap:wrap; gap:8px 20px }
+[hidden] { display:none !important }
+@media (max-width:760px) { .steps, .head { grid-template-columns:minmax(0,1fr) } h1 { margin-top:30px } pre { height:140px } textarea { height:120px } .top nav a:first-child { display:none } .facts { gap:10px } .facts b { font-size:1.25rem } .facts span { font-size:.85rem } .card { padding:18px 16px } }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="https://ardeasecurity.com/"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="sh" x1="0.15" y1="0" x2="0.85" y2="1"><stop offset="0" stop-color="#8b9dff"/><stop offset="1" stop-color="#3b4ab9"/></linearGradient></defs><path d="M50 4 L88 16 V46 C88 72,72 88,50 96 C28 88,12 72,12 46 V16 Z" fill="url(#sh)"/><g fill="#fff"><path d="M49 81 C 37 70, 29 55, 25 36 C 37 46, 46 60, 49 81 Z" opacity=".7"/><path d="M51 81 C 63 70, 71 55, 75 36 C 63 46, 54 60, 51 81 Z" opacity=".7"/><path d="M50 14 C 58.5 30, 60.5 48, 56.5 60 L 52.4 57.6 L 55 64.6 C 53.8 70.5, 52 75.5, 50 82 C 41 60, 41.5 34, 50 14 Z"/></g></svg>Ardea</a><nav aria-label="Main"><a href="https://ardeasecurity.com/">What is Ardea?</a><a href="https://ardeasecurity.com/demo/?tour=1">Live demo</a></nav></div></header>
+<main><div class="wrap">
+<h1>How many hours do your alerts cost you?</h1>
+<p class="lead">Copy one query, paste the answer, and see which rules eat your time and how many alerts are repeats. It takes a minute and it is free.</p>
+<p class="safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Nothing leaves this page: it is not allowed to connect to any server. You can save it and use it offline.</p>
+
+<div class="tabs" role="group" aria-label="Your SIEM"><button type="button" data-siem="elastic" aria-pressed="true">Elastic Security</button><button type="button" data-siem="wazuh" aria-pressed="false">Wazuh</button></div>
+<div class="steps">
+	<section class="card">
+		<h2>1. Copy this query</h2>
+		<p id="where"></p>
+		<pre id="query" tabindex="0" aria-label="The query"></pre>
+		<button type="button" class="btn" id="copy">Copy the query</button>
+	</section>
+	<section class="card">
+		<label for="answer">2. Paste the answer here</label>
+		<p>Click into the answer on the right side of Dev Tools, press Ctrl+A and Ctrl+C, then paste it here.</p>
+		<textarea id="answer" spellcheck="false" autocomplete="off" placeholder='{ "took": 125, "hits": … }'></textarea>
+		<p class="error" id="error" role="alert" hidden></p>
+	</section>
+</div>
+
+<section class="card" id="result" aria-live="polite">
+	<div class="tag" id="tag"></div>
+	<div class="head">
+		<div><div class="big" id="hours"></div><p id="hours-text"></p></div>
+		<div class="dials">
+			<label>Time to look at one alert: <output id="minutes-out">5 minutes</output><input type="range" id="minutes" min="1" max="20" value="5"></label>
+			<label>One hour of work costs € <input type="number" id="cost" min="0" max="500" value="35" inputmode="numeric"></label>
+		</div>
+	</div>
+	<div class="facts">
+		<div><b id="day"></b><span>alerts a day</span></div>
+		<div><b id="repeats"></b><span>of them are repeats</span></div>
+		<div><b id="money"></b><span>of work in 30 days</span></div>
+	</div>
+	<h3>Your noisiest rules</h3>
+	<p class="key"><i class="rep"></i><span>Repeats: <span id="same-text"></span>, 5 times or more</span><i class="rest"></i>The rest</p>
+	<div id="rules"></div>
+	<h3>Silence these first</h3>
+	<ol class="fix" id="fix"></ol>
+	<p class="key" id="fix-note"></p>
+	<div class="row"><button type="button" class="btn plain" id="share">Copy a summary for your team</button><small>No rule names and no host names in it.</small></div>
+</section>
+
+<section class="next">
+	<h2 id="next-title"></h2>
+	<p id="next-text"></p>
+	<div class="row"><a class="btn" id="next-main"></a><a class="btn plain" id="next-second"></a></div>
+</section>
+
+<section class="about">
+	<h2>What the query does</h2>
+	<p>It counts alerts from the last 30 days. It asks for totals only, so the answer holds rule names, host names, program names and account names, but no alert content. It changes nothing.</p>
+	<h2>What the numbers mean</h2>
+	<p>A repeat is a simple count, not a verdict: an alert that repeats can still be an attack. The hours assume that somebody looks at every alert. If nobody does, the number shows the work that is left undone.</p>
+	<p>The cost starts at €35 an hour because the average hour of work in the EU cost €34.90 in 2025, <a href="https://ec.europa.eu/eurostat/statistics-explained/index.php/Hourly_labour_costs">according to Eurostat</a>. Change it to your own.</p>
+	<h2>Prefer the terminal?</h2>
+	<p>The same check for Elastic is a small Python script: <a href="https://github.com/GikaBites/ardea/tree/main/noise-report">alert noise report on GitHub</a>.</p>
+</section>
+</div></main>
+<footer><div class="wrap"><span>© 2026 Ardea</span><a href="https://ardeasecurity.com/">Home</a><a href="https://ardeasecurity.com/terms">Terms</a><a href="https://ardeasecurity.com/privacy">Privacy</a><a href="mailto:support@ardeasecurity.com">support@ardeasecurity.com</a></div></footer>
+<script>
+(function () {
+	"use strict";
+	const $ = (id) => document.getElementById(id);
+	const same = (fields) => (size) => fields.length === 1 ? { terms: { field: fields[0], ...size } }
+		: { multi_terms: { ...size, terms: fields.map((field) => ({ field, missing: "-" })) } };
+
+	const SIEMS = {
+		elastic: {
+			where: "In Kibana, open the menu and go to Management → Dev Tools. Paste it on the left and press the ▶ button.",
+			index: ".alerts-security.alerts-*", rule: "kibana.alert.rule.name", host: "host.name",
+			filter: { bool: { filter: { range: { "@timestamp": { gte: "now-30d" } } },
+				must_not: { exists: { field: "kibana.alert.building_block_type" } } } },
+			same: same(["host.name", "process.executable", "user.name"]), sameText: "same rule, host, program and account",
+			fix: "If you are sure one of these is harmless, add an exception: Security → Rules → the rule → Rule exceptions.",
+			title: "Let a local AI read them for you", text: "Ardea is free software for your own server. A local AI model investigates every new "
+				+ "Elastic alert, closes only what its safety rules allow, and shows the evidence for each verdict. No alert leaves your network.",
+			main: ["See it work, no sign-up", "https://ardeasecurity.com/demo/?tour=1"], second: ["Install it free", "https://ardeasecurity.com/?ref=noise-check#install"],
+		},
+		wazuh: {
+			where: "In the Wazuh dashboard, open the menu and go to Indexer management → Dev Tools. Paste it on the left and press the ▶ button. It counts alerts of level 7 and higher.",
+			index: "wazuh-alerts-*", rule: "rule.description", host: "agent.name",
+			filter: { bool: { filter: [{ range: { timestamp: { gte: "now-30d" } } }, { range: { "rule.level": { gte: 7 } } }] } },
+			same: same(["agent.name"]), sameText: "same rule on the same agent",
+			fix: "If you are sure one of these is harmless, add a child rule with level 0 for it in local_rules.xml.",
+			title: "Want a local AI to read them for you?", text: "Ardea does that for Elastic Security today: a local AI model investigates every new alert on your own "
+				+ "server and shows its evidence. It does not read Wazuh yet. If you want that, vote for it: votes decide what we build next.",
+			main: ["Vote for Wazuh support", "https://github.com/GikaBites/ardea/issues?q=wazuh"], second: ["See how it works on Elastic", "https://ardeasecurity.com/demo/?tour=1"],
+		},
+	};
+
+	function query(s) {
+		const body = {
+			size: 0, track_total_hits: true, query: s.filter,
+			aggs: {
+				hosts: { cardinality: { field: s.host } },
+				rules: {
+					terms: { field: s.rule, size: 10 },
+					aggs: {
+						hosts: { cardinality: { field: s.host } },
+						same: s.same({ size: 500, min_doc_count: 5 }),
+						repeats: { sum_bucket: { buckets_path: "same>_count" } },
+						top: s.same({ size: 1 }),
+					},
+				},
+			},
+		};
+		return `GET ${s.index}/_search?filter_path=-**.same\n${JSON.stringify(body, null, 2)}`;
+	}
+
+	// Dev Tools writes text with backslashes between triple quotes, which is not JSON.
+	function read(text) {
+		if (/^\s*(GET|POST)\s/.test(text)) throw "That is the query. Run it in Dev Tools, then paste the answer from the right side.";
+		const from = text.indexOf("{"), to = text.lastIndexOf("}");
+		let d;
+		try {
+			d = JSON.parse(text.slice(from, to + 1).replace(/"""([\s\S]*?)"""/g, (_, t) => JSON.stringify(t)));
+		} catch {
+			throw "This is not the whole answer. Click into the answer, press Ctrl+A and Ctrl+C, and paste it again.";
+		}
+		if (d.error) {
+			const type = d.error.type || "";
+			if (/security/.test(type)) throw "Your user may not read the alerts. Ask for read access to them, or run the query as another user.";
+			throw "Your SIEM answered with an error: " + (d.error.reason || d.error.root_cause?.[0]?.reason || type || "unknown") + ".";
+		}
+		const rules = d.aggregations?.rules?.buckets;
+		if (!d.hits || !rules) throw "The answer does not come from this query. Copy the query again and run all of it.";
+		const total = typeof d.hits.total === "object" ? d.hits.total.value : d.hits.total;
+		if (!total) throw "Your SIEM found no alerts in the last 30 days, so there is nothing to count.";
+		return {
+			total, hosts: d.aggregations.hosts?.value || 0,
+			rules: rules.map((b) => ({ name: String(b.key), count: b.doc_count, hosts: b.hosts?.value || 0,
+				repeats: Math.min(b.doc_count, Math.round(b.repeats?.value || 0)),
+				top: b.top?.buckets?.[0] ? { key: [].concat(b.top.buckets[0].key).map(String), count: b.top.buckets[0].doc_count } : null })),
+		};
+	}
+
+	const EXAMPLE = {
+		elastic: { total: 1183, hosts: 14, rules: [
+			["Enumeration of Privileged Local Groups", 534, 534, ["ws-01", "C:\\Program Files\\Backup\\agent.exe", "SYSTEM"], 534],
+			["Unusual Parent-Child Relationship", 229, 61, ["ws-10", "C:\\Windows\\System32\\rundll32.exe", "mpapas"], 18],
+			["Suspicious PowerShell Execution", 148, 40, ["ws-04", "powershell.exe", "svc.deploy"], 14],
+			["Whoami Process Activity", 121, 121, ["ws-it-03", "C:\\Windows\\System32\\whoami.exe", "helpdesk1"], 97],
+			["Scheduled Task Created by a Windows Script", 77, 52, ["srv-sql-01", "C:\\Windows\\System32\\schtasks.exe", "svc.sql"], 30]] },
+		wazuh: { total: 2215, hosts: 12, rules: [
+			["Integrity checksum changed.", 980, 980, ["srv-02"], 210],
+			["sshd: brute force trying to get access to the system.", 610, 610, ["srv-web-01"], 402],
+			["Listened ports status (netstat) changed", 310, 296, ["srv-04"], 118],
+			["Multiple Windows logon failures.", 240, 212, ["dc-01"], 66],
+			["CVE-2025-1111 affects openssl", 75, 0, ["srv-07"], 7]] },
+	};
+	const example = (id) => ({ ...EXAMPLE[id], example: true, rules: EXAMPLE[id].rules.map(([name, count, repeats, key, n]) =>
+		({ name, count, repeats, hosts: 1, top: { key, count: n } })) });
+
+	let siem = "elastic", data = example(siem);
+	const num = (n) => Math.round(n).toLocaleString("en");
+	const plural = (n, word) => `${num(n)} ${word}${Math.round(n) === 1 ? "" : "s"}`;
+	function el(tag, cls, text) {
+		const node = document.createElement(tag);
+		if (cls) node.className = cls;
+		if (text !== undefined) node.textContent = text;
+		return node;
+	}
+	function figures() {
+		const minutes = Number($("minutes").value), cost = Math.max(0, Number($("cost").value) || 0);
+		const repeats = data.rules.reduce((n, r) => n + r.repeats, 0);
+		const hours = data.total * minutes / 60;
+		return { minutes, repeats, hours, repeatHours: repeats * minutes / 60, money: hours * cost, perDay: data.total / 30 };
+	}
+
+	function draw() {
+		const f = figures(), s = SIEMS[siem];
+		$("tag").textContent = data.example ? "Example with made-up numbers. Yours appears here when you paste the answer." : "Your last 30 days";
+		$("hours").textContent = plural(f.hours, "hour");
+		const weeks = f.hours / 40;
+		$("hours-text").textContent = `is what ${num(data.total)} alerts take to look at in 30 days`
+			+ (weeks >= 1.5 ? `. That is ${weeks.toFixed(1)} working weeks` : "")
+			+ (f.repeats ? `. ${plural(f.repeatHours, "hour")} of it is on repeats.` : ".");
+		$("minutes-out").textContent = plural(f.minutes, "minute");
+		$("day").textContent = f.perDay < 10 ? f.perDay.toFixed(1) : num(f.perDay);
+		$("repeats").textContent = Math.round(100 * f.repeats / data.total) + "%";
+		$("money").textContent = "€" + num(f.money);
+		$("same-text").textContent = s.sameText;
+		const most = Math.max(...data.rules.map((r) => r.count));
+		$("rules").replaceChildren(...data.rules.map((r) => {
+			const row = el("div", "rule"), bar = el("div", "bar");
+			const name = el("span", "name", r.name);
+			name.title = r.name;
+			row.title = `${num(r.repeats)} of ${num(r.count)} are repeats`;
+			for (const [cls, n] of [["rep", r.repeats], ["rest", r.count - r.repeats]]) {
+				if (n) bar.appendChild(el("span", cls)).style.width = `${100 * n / most}%`;
+			}
+			row.append(name, el("span", "num", `${num(r.count)} · ${Math.round(100 * r.repeats / r.count)}% repeats`), bar);
+			return row;
+		}));
+		const worst = data.rules.filter((r) => r.top && r.top.count >= 5).sort((a, b) => b.top.count - a.top.count).slice(0, 3);
+		$("fix").replaceChildren(...worst.map((r) => {
+			const li = el("li");
+			li.append(el("b", "", r.name), document.createTextNode(` fired ${num(r.top.count)} times for `));
+			r.top.key.filter((k) => k && k !== "-").forEach((k, i) => li.append(i ? " · " : "", el("code", "", k)));
+			return li;
+		}));
+		$("fix-note").textContent = worst.length ? s.fix : "No pattern repeats 5 times or more: your rules are already well tuned.";
+	}
+
+	function choose(id) {
+		if (data.example || id !== siem) data = example(id);
+		siem = id;
+		const s = SIEMS[id];
+		for (const b of document.querySelectorAll("[data-siem]")) b.setAttribute("aria-pressed", String(b.dataset.siem === id));
+		$("where").textContent = s.where;
+		$("query").textContent = query(s);
+		$("next-title").textContent = s.title;
+		$("next-text").textContent = s.text;
+		for (const [node, [text, href]] of [[$("next-main"), s.main], [$("next-second"), s.second]]) { node.textContent = text; node.href = href; }
+		draw();
+	}
+
+	async function copy(button, text) {
+		const before = button.textContent;
+		try { await navigator.clipboard.writeText(text); button.textContent = "Copied"; } catch { button.textContent = "Could not copy: select the text instead"; }
+		setTimeout(() => { button.textContent = before; }, 1800);
+	}
+
+	$("answer").addEventListener("input", () => {
+		const text = $("answer").value.trim();
+		$("error").hidden = true;
+		if (!text) return;
+		try {
+			data = read(text);
+			draw();
+			$("result").scrollIntoView({ behavior: "smooth", block: "start" });
+		} catch (problem) {
+			$("error").textContent = typeof problem === "string" ? problem : "This answer could not be read. Copy the query again and run all of it.";
+			$("error").hidden = false;
+		}
+	});
+	for (const b of document.querySelectorAll("[data-siem]")) b.addEventListener("click", () => choose(b.dataset.siem));
+	for (const id of ["minutes", "cost"]) $(id).addEventListener("input", draw);
+	$("copy").addEventListener("click", () => copy($("copy"), query(SIEMS[siem])));
+	$("share").addEventListener("click", () => {
+		const f = figures();
+		copy($("share"), `Our SIEM made ${num(data.total)} alerts in the last 30 days, about ${num(f.perDay)} a day. `
+			+ `${Math.round(100 * f.repeats / data.total)}% were repeats. At ${plural(f.minutes, "minute")} each that is ${plural(f.hours, "hour")} of work, `
+			+ `${num(f.repeatHours)} of them on repeats. Checked with https://ardeasecurity.com/alert-noise-check (free, nothing leaves the browser).`);
+	});
+	choose("elastic");
+})();
+</script>
+</body>
+</html>
