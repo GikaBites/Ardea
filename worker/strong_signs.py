@@ -27,6 +27,9 @@ SYSTEM_PROGRAMS = {"lsass.exe", "svchost.exe", "services.exe", "csrss.exe", "sms
                    "runtimebroker.exe", "searchindexer.exe", "conhost.exe"}
 _SYSTEM_DIRS = re.compile(r"^([a-z]:|\\device\\harddiskvolume\d+|%systemroot%|\\systemroot)"
                           r"(\\windows)?\\(system32|syswow64|winsxs)\\", re.I)
+# A web page that came as an e-mail attachment, opened from the folder where Outlook keeps attachments (old and new
+# Outlook). This is how fake login pages arrive. The page itself starts no other program, so it looks harmless.
+_MAILED_PAGE = re.compile(r"\\(?:content\.outlook|olk\\attachments)\\[^\n\"]*\.(?:s?html?|xhtml|svg)\b", re.I)
 _DRIVE_ONLY = re.compile(r"^[d-z]:\\?$", re.I)          # a removable drive letter, never C:
 _ARCHIVE = re.compile(r"\.(zip|7z|rar|tar|gz|bak|pst|sql|mdf|kdbx)\b", re.I)
 REMOVABLE_MANY_FILES = 50
@@ -142,6 +145,8 @@ def from_alert(fields_text: str) -> list[str]:
     if name in SYSTEM_PROGRAMS and exe and not _SYSTEM_DIRS.match(exe):
         signs.append(f"{name} runs outside the Windows system folder (process.executable)")
     text = _command_text(f)
+    if _MAILED_PAGE.search(text):
+        signs.append("a web page that came as an e-mail attachment was opened: this is how fake login pages arrive")
     if _CRADLE.search(text):
         signs.append("the command downloads a script from the internet and runs it at once")
     if _SCHTASK_CREATE.search(text) and _TASK_IN_TEMP.search(text):
