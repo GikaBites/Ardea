@@ -498,3 +498,19 @@ def test_newest_version_shows_no_update_button(key):
     assert post(c, "/admin/settings/updates/run", {"kind": "check"}).status_code == 303
     assert [r["kind"] for r in _update_runs()] == ["check"]
     _helper()
+
+
+def test_update_badge_is_for_admins_and_only_when_it_can_be_installed(key):
+    admin, analyst = login("set.admin"), login("set.analyst")
+
+    def shown(c):
+        return c.get("/api/status", base_url=BASE).get_json()["update"]
+    _helper()
+    assert shown(admin) is False
+    _helper(NEW)
+    assert shown(admin) is True and shown(analyst) is False
+    _helper(dict(NEW, behind=0))
+    assert shown(admin) is False
+    _helper(NEW, "10 minutes")                                         # the helper stopped: the button would not work
+    assert shown(admin) is False
+    _helper()

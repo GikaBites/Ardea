@@ -1049,11 +1049,11 @@ the investigation's current model step.
 
 ## Updating Ardea
 
-**With the button.** An admin opens *Settings → Updates*, sees what is new and clicks **Update now** (Ardea asks
-for your password). Ardea makes a backup, downloads and builds the new version, restarts and checks that
-everything runs. If a step fails, the version from before is put back, and the page says what went wrong. Your
-settings, data and own changes to files stay. If you changed the same lines as the new version, nothing is
-updated and the page names the files.
+**With the button.** When a new version is ready, admins see **Update available** in the top menu, on every page.
+It opens *Settings → Updates*, which lists what is new. Click **Update now** and enter your password. Ardea makes
+a backup, downloads and builds the new version, restarts and checks that everything runs. If a step fails, the
+version from before is put back, and the page says what went wrong. Your settings, data and own changes to files
+stay. If you changed the same lines as the new version, nothing is updated and the page names the files.
 
 The installer asks if you want the button. To turn it on later, or on an older installation, run this once in
 Ardea's folder on the server:
