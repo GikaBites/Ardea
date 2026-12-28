@@ -164,6 +164,19 @@ fi
 pass=$($SUDO docker compose logs publisher 2>/dev/null | grep -o 'Temporary password: [^ ]*' | tail -1 | awk '{print $3}') || pass=""
 addr=$(grep '^ARDEA_SITE_ADDRESS=' .env | cut -d= -f2 | cut -d, -f1 | tr -d ' ') || addr=""
 
+# The Update button in the web console needs a small helper on the server (updater.sh explains why).
+if [ -d /run/systemd/system ] && [ -d .git ] && [ ! -f /etc/systemd/system/ardea-updater.service ]; then
+    echo; bold "5. The Update button"
+    echo "  Ardea can update itself when an admin clicks Update in the web console. This needs a small"
+    echo "  system service on this server (ardea-updater). It checks GitHub for a new version every 6 hours."
+    button=${ARDEA_UPDATER:-$(ask "  Turn it on? (yes/no)" "yes")}
+    case "$button" in
+        [Yy]*) if [ "$(id -u)" = 0 ]; then ./updater.sh install; else sudo ./updater.sh install; fi \
+                   || warn "The Update button is not on. You can turn it on later: sudo ./updater.sh install" ;;
+        *) ok "Not now. You can turn it on later: sudo ./updater.sh install" ;;
+    esac
+fi
+
 if [ "$NEW_ENV" = 1 ] && grep -q '^ARDEA_INSTALL_COUNT=yes' .env; then send_count; fi
 
 echo; bold "Done."

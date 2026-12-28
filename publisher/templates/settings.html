@@ -86,7 +86,7 @@
 	{% if not has_key and not demo_mode %}
 	<div class="alert alert-warning py-2">Passwords and keys cannot be saved yet, because the worker has not started with this version. Start it (<code>docker compose up -d</code>), wait a minute and reload this page.</div>
 	{% endif %}
-	{% if error %}<div class="alert alert-danger py-2" role="alert"><strong>Nothing was saved.</strong> {{ error }} Your changes are still in the form below: fix this and save again.</div>{% endif %}
+	{% if error %}<div class="alert alert-danger py-2" role="alert">{% if group == "updates" %}{{ error }}{% else %}<strong>Nothing was saved.</strong> {{ error }} Your changes are still in the form below: fix this and save again.{% endif %}</div>{% endif %}
 	{% for n in notes %}<div class="alert alert-success py-2">{{ n }}</div>{% endfor %}
 
 	{# ================================================================ START HERE #}
@@ -153,6 +153,62 @@
 		</div></section>
 	</div>
 	<p class="set-help">Updated {{ h.snapshot_at | localtime if h.snapshot_at else "when the worker next reports" }}. Ardea warns your team (through "Alerts to your team") at most once a day when the disk is nearly full, a backup fails or is missing, or more than 8 hours of work is waiting.</p>
+
+	{# ================================================================ UPDATES #}
+	{% elif group == "updates" %}
+	{% set u = updates %}
+	{% set by_hand = "git pull\nsudo docker compose up -d --build" %}
+	{% if u.pending %}
+	<div class="card shadow-sm mb-3"><div class="card-body" data-update-busy>
+		<h2 class="h6">{{ "Looking for a new version" if u.pending.kind == "check" else "Ardea is being updated" }}</h2>
+		<p class="mb-1" data-update-step aria-live="polite">{{ u.pending.step or "Waiting for the update helper…" }}</p>
+		{% if u.pending.kind != "check" %}<p class="set-help mb-0">This takes a few minutes. This page may not answer for a moment while Ardea restarts: leave it open, it shows the result by itself.</p>{% endif %}
+	</div></div>
+	{% else %}
+	{% if u.last and u.last.status == "failed" %}<div class="alert alert-warning py-2" role="alert"><strong>The last update did not work.</strong> {{ u.last.detail }}</div>{% endif %}
+	{% if u.alive %}
+	<div class="card shadow-sm mb-3"><div class="card-body">
+		{% if u.behind %}
+		<h2 class="h6">A new version is ready</h2>
+		{% if u.changes %}<p class="mb-1">What is new:</p>
+		<ul class="small">{% for c in u.changes[:15] %}<li>{{ c }}</li>{% endfor %}{% if u.changes | length > 15 %}<li>and more</li>{% endif %}</ul>{% endif %}
+		{% elif not u.error %}<h2 class="h6 set-ok">You have the newest version</h2>{% endif %}
+		{% if u.error %}<p class="set-problem">{{ u.error }}</p>{% endif %}
+		<p class="set-help">Installed: version of {{ u.date }} ({{ u.commit }}).{% if u.checked_at %} Last checked {{ u.checked_at | localtime }}; Ardea checks every 6 hours.{% endif %}</p>
+		<div class="set-actions">
+			{% if u.behind or (u.last and u.last.status == "failed") %}<form method="post" action="/admin/settings/updates/run" class="d-inline" data-password="always"><input type="hidden" name="csrf_token" value="{{ g.user.csrf_token }}" /><input type="hidden" name="kind" value="update" /><button class="btn btn-primary btn-sm">Update now</button></form>{% endif %}
+			<form method="post" action="/admin/settings/updates/run" class="d-inline"><input type="hidden" name="csrf_token" value="{{ g.user.csrf_token }}" /><input type="hidden" name="kind" value="check" /><button class="btn btn-outline-light btn-sm">Check now</button></form>
+		</div>
+		<p class="set-help mb-0">Ardea first makes a backup, then installs the new version and restarts. If the new version does not start, the old one is put back. An alert being investigated at that moment is investigated again later. Your settings and data stay.</p>
+	</div></div>
+	{% else %}
+	<div class="card shadow-sm mb-3"><div class="card-body">
+		{% if u.known %}
+		<h2 class="h6">The update helper is not running</h2>
+		<p>It ran before, but has not answered for a few minutes. Start it again on the server, in Ardea's folder:</p>
+		{% else %}
+		<h2 class="h6">Turn on the Update button</h2>
+		<p>For safety, this web page cannot change the server by itself. A small helper on the server does it. Turn it on once: on the server, in Ardea's folder (where <code>docker-compose.yml</code> is), run:</p>
+		{% endif %}
+		<div class="set-request__box"><pre class="mb-2"><code>sudo ./updater.sh install</code></pre></div>
+		<p class="set-help mb-0">After that, this page shows new versions and an <b>Update now</b> button. Reload it after a minute.</p>
+	</div></div>
+	{% endif %}
+	{% endif %}
+	{% if u.runs %}
+	<div class="card shadow-sm mb-3"><div class="card-body">
+		<h2 class="h6">Earlier updates</h2>
+		<table class="table table-sm set-table mb-0">
+			<thead><tr><th>When</th><th>Who</th><th>Result</th></tr></thead>
+			<tbody>{% for r in u.runs %}<tr><td class="ins-nowrap">{{ (r.finished_at or r.started_at or r.created_at) | localtime }}</td><td>{{ r.requested_by or "an admin" }}</td>
+				<td class="small">{% if r.status == "ok" %}<span class="set-ok">Updated</span>{% if r.from_commit != r.to_commit %} from {{ r.from_commit }} to {{ r.to_commit }}{% endif %}{% elif r.status == "failed" %}<span class="set-problem">{{ r.detail }}</span>{% elif r.status == "running" %}{{ r.step or "Running…" }}{% else %}Waiting for the update helper…{% endif %}</td></tr>{% endfor %}</tbody>
+		</table>
+	</div></div>
+	{% endif %}
+	<details class="card shadow-sm">
+		<summary class="card-body py-2">Update by hand</summary>
+		<div class="card-body pt-0 small"><p class="mb-1">On the server, in Ardea's folder:</p><pre class="mb-0"><code>{{ by_hand }}</code></pre></div>
+	</details>
 
 	{# ================================================================ CHANGE LOG #}
 	{% elif group == "audit" %}
@@ -582,12 +638,12 @@ sudo ./backup/restore.sh backups/ardea-2026-11-20_0200.dump</code></pre>
 <dialog class="set-dialog" id="pw-dialog" aria-labelledby="pw-title">
 	<form method="dialog" class="set-dialog__box">
 		<h2 class="h5" id="pw-title">Confirm it is you</h2>
-		<p class="set-help">This change touches a password, a key or the licence, so Ardea asks for <b>your own sign-in password</b> (the one you use to log in to this console).</p>
+		<p class="set-help">{{ "An update restarts Ardea" if group == "updates" else "This change touches a password, a key or the licence" }}, so Ardea asks for <b>your own sign-in password</b> (the one you use to log in to this console).</p>
 		<label class="set-label" for="pw-input">Your password</label>
 		<input class="form-control" type="password" id="pw-input" autocomplete="current-password" />
 		<p class="set-problem" id="pw-error" hidden></p>
 		<div class="set-dialog__actions">
-			<button type="button" class="btn btn-primary" id="pw-ok">Confirm and save</button>
+			<button type="button" class="btn btn-primary" id="pw-ok">{{ "Confirm and update" if group == "updates" else "Confirm and save" }}</button>
 			<button type="button" class="btn btn-outline-light" id="pw-cancel">Cancel</button>
 		</div>
 	</form>

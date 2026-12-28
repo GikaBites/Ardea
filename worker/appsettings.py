@@ -403,6 +403,12 @@ CREATE TABLE IF NOT EXISTS backup_runs (            -- nightly and on-demand bac
     requested_by TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), started_at TIMESTAMPTZ,
     finished_at TIMESTAMPTZ, file TEXT, bytes BIGINT, detail TEXT
 );
+CREATE TABLE IF NOT EXISTS update_runs (            -- the Update button, done by updater.sh on the server
+    id BIGSERIAL PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'update',      -- update | check
+    status TEXT NOT NULL DEFAULT 'requested',   -- requested | running | ok | failed
+    step TEXT, detail TEXT, requested_by TEXT, from_commit TEXT, to_commit TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), started_at TIMESTAMPTZ, finished_at TIMESTAMPTZ
+);
 CREATE TABLE IF NOT EXISTS system_health (          -- snapshots the worker writes for the Health page
     name TEXT PRIMARY KEY, value JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

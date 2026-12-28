@@ -25,7 +25,7 @@ GROUP_NAMES = dict(A.GROUPS)
 # The Settings page menu: the four things everyone sets up, then what is optional.
 MENU = [("Set up", ["licence", "siems", "ai", "notifications"]),
         ("Optional", ["triage", "websearch", "playbooks", "deadlines", "monitoring", "reports", "nis2"]),
-        ("Keep it running", ["health", "backups"])]
+        ("Keep it running", ["health", "backups", "updates"])]
 # Each section: what it is for, and whether you need it. Shown at the top of the section.
 GROUP_INFO = {
     "overview": ("Start here", "What is set up, what is missing, and what to do next."),
@@ -53,6 +53,7 @@ GROUP_INFO = {
     "health": ("System health", "Is everything running, and is anything about to go wrong? Updated every 5 minutes."),
     "backups": ("Backups", "A copy of everything, every night. Recommended: without a backup, a broken disk "
                 "loses all verdicts, feedback and settings."),
+    "updates": ("Updates", "Get the newest version of Ardea with one click."),
 }
 CHANNEL_FIELDS = {"smtp": ["SMTP_HOST", "SMTP_PORT", "SMTP_SECURITY", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM",
                            "SMTP_TO"],
@@ -1093,6 +1094,16 @@ def _overview(conn, snap) -> list[dict]:
         st, detail = "todo", ("No backup yet. The first one runs tonight, or press \"Back up now\". (Needs the "
                               "backup service: docker compose up -d.)")
     rows.append({"key": "backups", "title": "Backups", "state": st, "detail": detail})
+    u = _updates(conn)
+    if u["last"] and u["last"]["status"] == "failed":
+        st, detail = "problem", f"The last update did not work: {u['last']['detail']}"
+    elif not u["alive"]:
+        st, detail = "optional", "The Update button is not turned on yet."
+    elif u["behind"]:
+        st, detail = "todo", "A new version is ready to install."
+    else:
+        st, detail = "done", "You have the newest version."
+    rows.append({"key": "updates", "title": "Updates", "state": st, "detail": detail})
     sh = conn.execute("SELECT value FROM system_health WHERE name = 'problems'").fetchone()
     for p_ in (sh["value"] if sh else []) or []:
         rows.append({"key": "health", "title": "System health", "state": "problem", "detail": p_["text"]})
@@ -1109,6 +1120,29 @@ def _backups(conn) -> dict:
     runs = conn.execute("SELECT * FROM backup_runs ORDER BY id DESC LIMIT 15").fetchall()
     return {"runs": runs, "last_ok": next((r for r in runs if r["status"] == "ok"), None),
             "pending": any(r["status"] in ("requested", "running") for r in runs)}
+
+
+UPDATER_SILENT = 180          # seconds without a sign of life from updater.sh on the server
+
+
+def _updates(conn) -> dict:
+    """The Updates page. updater.sh on the server fills system_health 'updater' and carries out update_runs."""
+    row = conn.execute("""SELECT value, updated_at > NOW() - make_interval(secs => %s) AS fresh
+                          FROM system_health WHERE name = 'updater'""", (UPDATER_SILENT,)).fetchone()
+    runs = conn.execute("SELECT * FROM update_runs WHERE kind = 'update' ORDER BY id DESC LIMIT 10").fetchall()
+    # A request nobody picks up is given up by updater.sh itself: do not let it block the button until then.
+    pending = conn.execute("""SELECT * FROM update_runs WHERE status = 'running'
+                              OR (status = 'requested' AND created_at > NOW() - interval '15 minutes')
+                              ORDER BY id DESC LIMIT 1""").fetchone()
+    info = row["value"] if row else {}
+    # While it installs an update the helper reports steps instead of signs of life.
+    alive = bool(row) and (row["fresh"] or bool(pending and pending["status"] == "running"))
+    checked = info.get("checked_at")
+    return {"known": bool(row), "alive": alive, "commit": info.get("commit"), "date": info.get("date"),
+            "behind": info.get("behind") or 0, "error": info.get("error"),
+            "changes": [re.sub(r"\s*\(#\d+\)$", "", c) for c in info.get("changes") or []],
+            "checked_at": datetime.fromisoformat(checked) if checked else None,
+            "pending": pending, "runs": runs, "last": next((r for r in runs if r["status"] in ("ok", "failed")), None)}
 
 
 def _health(conn, snap) -> dict:
@@ -1177,6 +1211,7 @@ def _render(group, status=200, error=None, notes=None, edit=None, form=None, tem
         overview = _overview(conn, snap) if group == "overview" else []
         health = _health(conn, snap) if group == "health" else None
         backups = _backups(conn) if group == "backups" else None
+        updates = _updates(conn) if group == "updates" else None
         leftovers = leftover_siems(conn, snap) if group == "siems" else []
         audit = conn.execute("""SELECT at, actor, name, action FROM settings_audit
                                 ORDER BY id DESC LIMIT 40""").fetchall() if group == "audit" else []
@@ -1212,7 +1247,7 @@ def _render(group, status=200, error=None, notes=None, edit=None, form=None, tem
     logo = snap["rows"].get(A.BRAND_LOGO_KEY)
     return render_template(
         "settings.html", group=group, groups=A.GROUPS + [("audit", "Change log")], fields=fields,
-        menu=MENU, info=GROUP_INFO, overview=overview, health=health, backups=backups, channel_fields=CHANNEL_FIELDS, channel_info=CHANNEL_INFO,
+        menu=MENU, info=GROUP_INFO, overview=overview, health=health, backups=backups, updates=updates, channel_fields=CHANNEL_FIELDS, channel_info=CHANNEL_INFO,
         fields_by_name={st["f"].name: st for st in fields},
         siems=siems, edit=edit, ev=ev, kibana=kibana_keys.requests() if group == "siems" else None, packs=packs, templates=templates, template=template, tv=tv,
         leftovers=leftovers, iso=iso, can_templates=editions.has("templates"), can_integrations=editions.has("integrations"), pack_feature=editions.has("playbook_pack"),
@@ -1264,12 +1299,45 @@ def backup_now():
                             note="Backup requested. It starts within a minute; reload this page to see it."), code=303)
 
 
+@bp.post("/admin/settings/updates/run")
+def update_run():
+    """Ask updater.sh on the server for an update (or a look for a new version). The only thing sent is the request."""
+    _admin()
+    kind = "check" if request.form.get("kind") == "check" else "update"
+    if kind == "update":
+        try:
+            _check_password(request.form)
+        except SettingsError:
+            return _render("updates", 400, error="Your password is not correct. Nothing was started.")
+    with _conn() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(7310556)")            # two admins clicking at once: one request
+        state = _updates(conn)
+        if not state["alive"]:
+            note = "The update helper does not answer, so nothing was started."
+        elif state["pending"]:
+            note = "Ardea is already busy with an update or a check."
+        else:
+            conn.execute("INSERT INTO update_runs (kind, requested_by) VALUES (%s, %s)", (kind, g.user["username"]))
+            if kind == "update":
+                _audit(conn, g.user["username"], _main()._client_ip(), "update", "update requested")
+            note = None
+    return redirect(url_for("settings.settings_page", group="updates", **({"note": note} if note else {})), code=303)
+
+
+@bp.get("/admin/settings/updates/status")
+def update_status():
+    _admin()
+    with _conn() as conn:
+        p = _updates(conn)["pending"]
+    return jsonify(busy=bool(p), step=(p["step"] if p else None))
+
+
 @bp.get("/admin/settings/<group>")
 def settings_page(group):
     _admin()
     if group == "isolation":
         return redirect(url_for("settings.settings_page", group="siems") + "#isolation")
-    if group not in GROUP_NAMES and group not in ("audit", "overview", "health"):
+    if group not in GROUP_NAMES and group not in ("audit", "overview", "health", "updates"):
         abort(404)
     edit = request.args.get("edit")
     error = ("That was too large, so nothing was saved. A logo can be up to 200 KB, a playbook pack 2 MB; other "
