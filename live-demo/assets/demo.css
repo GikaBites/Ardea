@@ -1,0 +1,52 @@
+/* The live demo's own parts: the bar at the top, the tour and the small messages. The rest is the console's style. */
+.dm-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 1rem; }
+.dm-bar__cta { display: flex; align-items: center; gap: 0.9rem; white-space: nowrap; }
+.dm-btn {
+	padding: 0.4rem 0.95rem; border-radius: 8px; border: 1px solid var(--ar-line-2); background: transparent; color: var(--ar-text);
+	white-space: nowrap;
+}
+.dm-btn:hover { border-color: var(--ar-accent); }
+.dm-bar .dm-install, .dm-btn--main {
+	background: var(--ar-accent); color: #0b111c; border-color: var(--ar-accent); font-weight: 600; text-decoration: none;
+}
+.dm-bar .dm-install { margin: 0; padding: 0.2rem 0.8rem; border-radius: 7px; }
+.dm-bar .dm-install:hover, .dm-btn--main:hover { background: var(--ar-accent-2); color: #0b111c; }
+
+#dm-toast {
+	position: fixed; left: 50%; bottom: 1.25rem; transform: translate(-50%, 1rem); z-index: 60; max-width: min(92vw, 34rem);
+	padding: 0.65rem 1rem; border-radius: 10px; background: #1d2a45; color: var(--ar-text); border: 1px solid var(--ar-line-2);
+	box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); opacity: 0; visibility: hidden; transition: opacity 0.2s, transform 0.2s, visibility 0.2s;
+}
+#dm-toast.is-on { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+
+.dm-spot { outline: 2px solid var(--ar-accent); outline-offset: 4px; border-radius: 10px; scroll-margin-top: 5rem; }
+.dm-tour {
+	position: fixed; right: 1.5rem; bottom: 1.5rem; z-index: 50; width: min(25rem, calc(100vw - 1.5rem)); padding: 1.1rem 1.25rem 1.1rem;
+	border-radius: 14px; background: #18233b; color: var(--ar-text); border: 1px solid rgba(143, 162, 255, 0.45);
+	box-shadow: 0 18px 60px rgba(0, 0, 0, 0.6);
+}
+.dm-tour p { margin: 0.35rem 0 0.9rem; color: var(--ar-text-2); line-height: 1.45; }
+.dm-tour__title { font-family: var(--ar-font-head); font-size: 1.15rem; font-weight: 600; line-height: 1.25; padding-right: 1.25rem; }
+.dm-tour__step { color: var(--ar-accent-2); font-size: 0.82rem; margin-bottom: 0.25rem; }
+.dm-tour__bar { height: 3px; border-radius: 3px; background: rgba(160, 180, 255, 0.16); margin: 0 1.75rem 0.75rem 0; overflow: hidden; }
+.dm-tour__bar i { display: block; height: 100%; background: var(--ar-accent); }
+.dm-tour__x {
+	position: absolute; top: 0.45rem; right: 0.6rem; width: 2rem; height: 2rem; border: 0; background: none; color: var(--ar-muted);
+	font-size: 1.4rem; line-height: 1;
+}
+.dm-tour__x:hover { color: var(--ar-text); }
+.dm-tour__row { display: flex; justify-content: flex-end; gap: 0.6rem; }
+.dm-tour__code { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.9rem; }
+.dm-tour__code code {
+	flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 0.45rem 0.6rem; border-radius: 8px; background: #0b111c;
+	font-size: 0.8rem; scrollbar-width: thin;
+}
+.dm-tour--end { width: min(31rem, calc(100vw - 1.5rem)); }
+
+@media (max-width: 760px) {
+	.dm-bar__more { display: none; }
+	.dm-spot { scroll-margin-top: 7rem; }
+	.dm-bar__cta { flex: 1 1 100%; justify-content: space-between; }
+	.dm-tour, .dm-tour--end { right: 0.75rem; left: 0.75rem; bottom: 0.75rem; width: auto; }
+}
+@media (prefers-reduced-motion: reduce) { #dm-toast { transition: none; } }

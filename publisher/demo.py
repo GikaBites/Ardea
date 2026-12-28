@@ -3,7 +3,7 @@
 ARDEA_DEMO=true (set by docker-compose.demo.yml). On first start, into an EMPTY database only, this adds:
   * two sample SIEMs, about eight weeks of sample alerts with verdicts, and five worked investigations
     with a full trail (a true positive, a guardrail stop, a prompt-injection stop, an adversarial review)
-  * the queue, a closed incident, a suppression, an answered question, backups and the Health page
+  * the queue, a closed incident, a suppression, an answered question, isolated machines, backups and the Health page
   * the user demo / demo (admin)
 Every page shows a banner saying the data is sample data, and all paid features are switched on.
 Never set ARDEA_DEMO on a real installation: it never touches a database that already holds alerts,
@@ -399,6 +399,40 @@ def _extras(c, now):
                      'logon in 30 days (Q2). That matches the later alert "Remote Logon with Explicit Credentials".',
                      '["Q1", "Q2"]', '[{"evidence": [{"id": "Q1", "tool": "get_auth_events"}, {"id": "Q2", "tool": "get_baseline"}]}]',
                      :c, :f)""", a=tp[0], c=now - timedelta(minutes=10), f=now - timedelta(minutes=9))
+    # Isolated machines: a practice-mode rule, and the attacked machine cut off by an analyst.
+    for name, value in ((appsettings.FLEETS_KEY, [{"id": "cloud", "name": "Elastic Cloud", "siems": ["hq"],
+                                                   "kibana_url": "https://kibana.example.com", "space": "default"}]),
+                        (appsettings.ISOLATION_RULES_KEY, [
+                            {"id": "r1", "name": "Real attacks on workstations", "enabled": True, "when": "verdict",
+                             "verdicts": ["True Positive"], "min_confidence": 90, "min_severity": "high", "siems": [],
+                             "rule_names": [], "hosts": ["ws-*"], "since": (now - timedelta(days=30)).isoformat()}])):
+        q("INSERT INTO app_settings (name, value, updated_by) VALUES (:n, :v, 'demo') ON CONFLICT DO NOTHING",
+          n=name, v=json.dumps(value))
+    machines = [("ws-acc-07", "10.20.4.17"), ("ws-it-03", "10.20.4.22"), ("ws-hr-11", "10.20.4.31"),
+                ("ws-sales-02", "10.20.4.40"), ("srv-file-01", "10.20.1.12"), ("srv-sql-01", "10.20.1.15"),
+                ("fs01", "10.20.1.10")]
+    for i, (host, ip) in enumerate(machines):
+        q("""INSERT INTO isolation_hosts (fleet, agent_id, host_name, os, ip, status, isolated, last_checkin)
+             VALUES ('cloud', :a, :h, :o, :ip, 'healthy', :iso, :t)""",
+          a=f"demo-agent-{i + 1}", h=host, o="Windows 11" if host.startswith("ws-") else "Windows Server 2022", ip=ip,
+          iso=i == 0, t=now - timedelta(seconds=20 + 7 * i))
+    q("""INSERT INTO isolation_sync (fleet, synced_at, ok, hosts) VALUES ('cloud', :t, TRUE, :n)""",
+      t=now - timedelta(minutes=1), n=len(machines))
+    act = """INSERT INTO isolation_actions (fleet, agent_id, host_name, siem, action, source, rule_name, alert_id, comment,
+                                            requested_by, status, detail, created_at, finished_at)
+             VALUES ('cloud', 'demo-agent-1', 'ws-acc-07', 'hq', :w, :s, :r, :a, :m, :u, :st, :d, :t, :t)"""
+    past = {"w": "isolate", "s": "person", "r": None, "a": None, "u": "demo", "st": "done",
+            "d": "The machine confirmed."}
+    if old:
+        q(act, **{**past, "a": old[0], "m": "Beaconing after a phishing mail.", "t": now - timedelta(days=6, hours=11)})
+        q(act, **{**past, "w": "release", "m": "Re-imaged by IT.", "t": now - timedelta(days=5),
+                  "d": "The machine confirmed: it is back on the network."})
+    if tp:
+        q(act, **{**past, "s": "rule", "r": "Real attacks on workstations", "a": tp[0], "m": None, "u": None,
+                  "st": "practice", "t": now - timedelta(minutes=14),
+                  "d": "Practice mode: this machine would have been isolated."})
+        q(act, **{**past, "a": tp[0], "m": "Beaconing to 203.0.113.45. Waiting for IT.",
+                  "t": now - timedelta(minutes=2)})
     # Backups and the Health page.
     for d in range(7, 0, -1):
         t = (now - timedelta(days=d)).replace(hour=2, minute=0, second=0)
