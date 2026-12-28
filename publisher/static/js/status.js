@@ -44,7 +44,23 @@
     }
   }
 
+  // "Update available" next to Settings in the menu (admins only; the server decides).
+  function badge(on) {
+    var old = document.getElementById("ar-update");
+    var link = document.querySelector('.ar-nav__links a[href="/admin/settings"]');
+    if (!on || !link) { if (old) old.remove(); return; }
+    if (old) return;
+    var a = document.createElement("a");
+    a.id = "ar-update";
+    a.className = "ar-update";
+    a.href = "/admin/settings/updates";
+    a.textContent = "Update available";
+    a.title = "A new version of Ardea is ready to install";
+    link.insertAdjacentElement("afterend", a);
+  }
+
   function render(d) {
+    badge(d.update);
     var w = d.worker, f = d.fetcher, q = d.queue;
     var wt = w.text, wtitle = w.text, wp = null, href = null, wmeta = "";
     if (w.state === "investigating" || w.state === "answering") {

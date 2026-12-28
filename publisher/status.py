@@ -19,6 +19,15 @@ def _age(ts, now):
     return int((now - ts).total_seconds()) if ts else None
 
 
+def _update_ready(conn) -> bool:
+    """A newer Ardea can be installed with the button: updater.sh on the server is running and found one."""
+    if not conn.execute("SELECT to_regclass('public.system_health') AS t").fetchone()["t"]:
+        return False
+    row = conn.execute("""SELECT COALESCE((value->>'behind')::int, 0) > 0 AS ready FROM system_health
+                          WHERE name = 'updater' AND updated_at > NOW() - interval '3 minutes'""").fetchone()
+    return bool(row and row["ready"])
+
+
 def _worker(conn, row, user, can_see, now):
     if row is None:
         return {"state": "unknown", "level": "warn", "text": "No status yet: the worker has not started with this version"}
@@ -119,6 +128,7 @@ def snapshot(user, can_see) -> dict:
                               AND (%(s)s::text[] IS NULL OR siem = ANY(%(s)s::text[]))""", {"s": scope}).fetchone()
         avg = conn.execute("""SELECT avg(duration_ms) AS ms FROM (SELECT duration_ms FROM triage_results
                               WHERE duration_ms > 0 AND model IS NOT NULL ORDER BY created_at DESC LIMIT 20) t""").fetchone()
+        update = user["role"] == "admin" and _update_ready(conn)
     waiting = (q["ready"] or 0) + (q["later"] or 0)
     queue = {"waiting": waiting, "ready": q["ready"] or 0, "later": q["later"] or 0,
              "processing": q["processing"] or 0, "oldest": _age(q["oldest"], now)}
@@ -128,4 +138,5 @@ def snapshot(user, can_see) -> dict:
     tasks = None
     if t is not None and _age(t["updated_at"], now) < 180:
         tasks = {"state": t["state"], "text": t["detail"] if (not t["siem"] or can_see(t["siem"])) else ""}
-    return {"worker": w, "fetcher": _fetcher(rows.get("fetcher"), now), "queue": queue, "tasks": tasks}
+    return {"worker": w, "fetcher": _fetcher(rows.get("fetcher"), now), "queue": queue, "tasks": tasks,
+            "update": update}
