@@ -18,6 +18,10 @@ Elastic License 2.0, these terms win for the paid editions.
 - **The Ardea playbook pack** (`*.ardpack` files) and its updates while your subscription or offline licence runs.
 - **E-mail support** on a best-effort basis (no guaranteed response time).
 
+**Free trial.** Every new installation has the Pro features, without the playbook pack, switched on for its
+first 30 days, counted from its first verdict. It is free, needs no key and no payment details, and ends by
+itself: Ardea then becomes the free Community edition and no data is deleted.
+
 ## 2. What you may do
 
 - **Pro:** use the paid features for your own organisation, including its subsidiaries.

@@ -456,14 +456,34 @@
 	{% else %}
 	{% if group == "licence" %}
 	<div class="card shadow-sm mb-3 license-card"><div class="card-body">
-		<h2 class="h6">You are using: <span class="license-edition license-edition--{{ license.edition }}">{{ editions_names[license.edition] }}</span></h2>
+		<h2 class="h6">You are using: <span class="license-edition license-edition--{{ license.edition }}">{{ editions_names[license.edition] }}</span>{% if trial and trial.on %} <span class="set-badge">Free trial</span>{% endif %}</h2>
+		{% if trial and trial.on %}
+		<p class="mb-1">{% if trial.started %}<strong>{{ trial.days }} day{{ "s" if trial.days != 1 }} left</strong>, until {{ trial.ends | localtime }}.{% else %}Free for 30 days. <strong>The clock starts with Ardea's first verdict</strong>, so take your time to set it up.{% endif %}
+			After that Ardea becomes the free Community edition by itself. There is nothing to cancel, and no data is deleted.</p>
+		{% elif trial %}
+		<p class="mb-1">Your free Pro trial ended on {{ trial.ends | localtime("%d/%m/%Y") }}. Triage and every safety check work as before. What you made with Pro is still here and comes back with a licence.</p>
+		{% endif %}
 		<p class="mb-1 text-secondary small">
 			{% if license.source == "key" %}Licence key{% if license.product %}: {{ license.product }}{% endif %}{% if license.customer %} · {{ license.customer }}{% endif %}
 			{% elif license.source == "offline" %}Offline licence{% if license.customer %} · {{ license.customer }}{% endif %}
-			{% else %}No licence: the free Community edition. Everything that triages alerts works; Pro and MSP add the extra features.{% endif %}
-			{% if license.edition != "community" and license.valid_until %} · valid until {{ license.valid_until | localtime }}{% endif %}
+			{% elif license.source == "demo" %}This is the demo: every Pro and MSP feature is on.
+			{% elif not trial %}No licence: the free Community edition. Everything that triages alerts works; Pro and MSP add the extra features.{% endif %}
+			{% if license.edition != "community" and license.valid_until and not trial %} · valid until {{ license.valid_until | localtime }}{% endif %}
 		</p>
 		{% if license.last_error %}<div class="alert alert-warning py-2 small mb-0">Licence problem: {{ license.last_error }}</div>{% endif %}
+		{% set used = trial_steps | selectattr("done") | list | length %}
+		{% if trial_steps and (trial.on or used) %}
+		<h3 class="h6 mt-3 mb-1">{% if trial.on %}You use {{ used }} of {{ trial_steps | length }} Pro features{% else %}What you used in the trial{% endif %}</h3>
+		{% if trial.on %}<progress class="trial-bar" value="{{ used }}" max="{{ trial_steps | length }}" aria-hidden="true"></progress>{% endif %}
+
+		<ul class="trial-steps">
+			{% for step in trial_steps if trial.on or step.done %}
+			<li class="{{ 'is-done' if step.done }}"><a href="{{ step.href }}">{{ step.title }}</a><span>{{ step.detail }}</span></li>
+			{% endfor %}
+		</ul>
+		{% endif %}
+		{% if trial %}<p class="mt-3 mb-0"><a class="btn btn-primary btn-sm" href="https://ardeasecurity.com/#pricing" target="_blank" rel="noopener">{{ "Keep" if trial.on else "Get" }} Pro for {{ prices.pro }}</a>
+			<span class="text-secondary small ms-2">Then paste the key you get by e-mail into the field below.</span></p>{% endif %}
 	</div></div>
 	{% endif %}
 
@@ -471,7 +491,7 @@
 	{% set cur = packs.current %}
 	<div class="card shadow-sm mb-3 pack-card"><div class="card-body">
 		{% if not pack_feature %}
-		<div class="alert alert-info py-2 small mb-3">The playbook pack comes with Ardea Pro and MSP. <a href="/admin/settings/licence">Add your licence</a> first.</div>
+		<div class="alert alert-info py-2 small mb-3">{% if trial and trial.on %}The playbook pack is the one Pro feature that is not in the free trial: it comes with a licence.{% else %}The playbook pack comes with Ardea Pro and MSP.{% endif %} <a href="/admin/settings/licence">Add your licence</a> first.</div>
 		{% endif %}
 		{% if cur %}
 		{% set s = cur.summary or {} %}{% set c = s.get("counts", {}) %}

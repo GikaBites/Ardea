@@ -59,7 +59,22 @@
     link.insertAdjacentElement("afterend", a);
   }
 
+  // "Pro trial: 23 days left" next to Settings, for admins, while the free 30-day trial runs.
+  function trial(days) {
+    var old = document.getElementById("ar-trial");
+    var link = document.querySelector('.ar-nav__links a[href="/admin/settings"]');
+    if (!days || !link) { if (old) old.remove(); return; }
+    var a = old || document.createElement("a");
+    a.id = "ar-trial";
+    a.className = "ar-update ar-trial";
+    a.href = "/admin/settings/licence";
+    a.textContent = "Pro trial: " + days + (days === 1 ? " day left" : " days left");
+    a.title = "The Pro features are on for free. What you use, and what happens after the trial";
+    if (!old) link.insertAdjacentElement("afterend", a);
+  }
+
   function render(d) {
+    trial(d.trial);
     badge(d.update);
     var w = d.worker, f = d.fetcher, q = d.queue;
     var wt = w.text, wtitle = w.text, wp = null, href = null, wmeta = "";

@@ -1,0 +1,9 @@
+{# The end of every locked page: what it costs and how to switch it on. Used by insights, incidents and queue. #}
+<div class="ins-locked__cta">
+	{% if trial and not trial.on %}<p><strong>You had this until {{ trial.ends | localtime("%d/%m/%Y") }}.</strong> Everything it collected is still here, and comes back with a licence.</p>{% endif %}
+	{% if g.user.role == "admin" %}
+	<p class="ins-locked__buttons"><a class="btn btn-primary btn-sm" href="https://ardeasecurity.com/#pricing" target="_blank" rel="noopener">Get Ardea {{ needs | upper if needs == "msp" else needs | capitalize }} for {{ prices[needs] }}</a>
+		<a class="btn btn-outline-light btn-sm" href="/admin/settings/licence">I have a licence key</a></p>
+	{% else %}<p>Ask your administrator to switch it on.</p>{% endif %}
+	<p class="small">Triage and every safety check are the same in the free Community edition.</p>
+</div>

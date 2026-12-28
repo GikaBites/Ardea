@@ -6,6 +6,7 @@ dependent: a lapsed licence only switches off SSO sign-in (local passwords keep 
 """
 import logging
 import time
+from datetime import datetime, timedelta, timezone
 
 from db import get_connection
 
@@ -40,6 +41,8 @@ FEATURES = {                     # same map as worker/licensing.py
     "host_watch": "msp",             # warning when a watched host goes quiet
     "templates": "msp",              # settings templates applied across customer SIEMs
 }
+NOT_IN_TRIAL = {"playbook_pack"}     # the pack server asks for a licence key
+PRICES = {"pro": "€49 a month", "msp": "€199 a month"}      # as on https://ardeasecurity.com/#pricing
 LABELS = {                       # shown on the Users page; a test checks every feature has one
     "notifications": "Notifications", "integrations": "Slack, Teams, webhook, Jira, TheHive",
     "playbook_pack": "Playbook pack", "eval_export": "Eval-case export", "sso": "Single sign-on",
@@ -85,7 +88,24 @@ def edition() -> str:
 
 
 def has(feature: str) -> bool:
-    return _RANK[edition()] >= _RANK[FEATURES[feature]]
+    st = state()
+    if st.get("source") == "trial" and feature in NOT_IN_TRIAL:
+        return False
+    return _RANK[st["edition"]] >= _RANK[FEATURES[feature]]
+
+
+def trial() -> dict | None:
+    """The free 30-day Pro trial (worker/licensing.py). While it runs: on, days left, when it ends, and started
+    (the clock waits for the first verdict). After it: on is False. None if this installation has or had none."""
+    st = state()
+    ends = st.get("trial_ends_at")
+    if st["edition"] != "community":
+        if st.get("source") != "trial":
+            return None
+        left = st["valid_until"] - datetime.now(timezone.utc)
+        return {"on": True, "started": ends is not None, "ends": st["valid_until"],
+                "days": max(1, -(-left // timedelta(days=1)))}
+    return {"on": False, "ends": ends} if ends and st.get("trial_notice") != 0 else None
 
 
 def reset_cache():

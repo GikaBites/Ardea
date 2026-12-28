@@ -37,8 +37,7 @@
 		<h2>Nothing that needs a person falls through the cracks</h2>
 		<p>Every alert that needs a person gets a deadline from its severity. Assign it, mark it in progress, resolve it with a note, and see what is overdue at a glance. {{ product_name }} tells the team when something passes its deadline.</p>
 		<ul><li>"Mine", "Unassigned" and "Everything open" views, most urgent first</li><li>Deadlines you set per severity, such as one hour for Critical</li><li>Who did what is kept with each alert</li></ul>
-		<p class="ins-locked__cta">This installation runs the {{ edition | capitalize }} edition. {% if g.user.role == "admin" %}Add a {{ needs | capitalize }} licence key under <a href="/admin/settings/licence">Settings → Licence</a> to switch it on.{% else %}Ask your administrator about upgrading.{% endif %}
-			<a href="https://ardeasecurity.com/#pricing" target="_blank" rel="noopener">See the editions and prices</a></p>
+		{% include "_locked_cta.html" %}
 	</section>
 	{% else %}
 	{% if error %}<div class="alert alert-danger py-2" role="alert">{{ error }}</div>{% endif %}

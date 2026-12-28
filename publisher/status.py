@@ -105,6 +105,13 @@ def _demo() -> dict:
             "tasks": {"state": "idle", "text": "Waiting for settings tests and questions"}}
 
 
+def _trial_days(user) -> int | None:
+    """Days left of the free Pro trial, for admins, once it has started."""
+    import editions
+    trial = editions.trial() if user["role"] == "admin" else None
+    return trial["days"] if trial and trial["on"] and trial["started"] else None
+
+
 def snapshot(user, can_see) -> dict:
     """{'worker': {...}, 'fetcher': {...}, 'queue': {...}} for this user. can_see(siem_id) -> bool."""
     import demo
@@ -139,4 +146,4 @@ def snapshot(user, can_see) -> dict:
     if t is not None and _age(t["updated_at"], now) < 180:
         tasks = {"state": t["state"], "text": t["detail"] if (not t["siem"] or can_see(t["siem"])) else ""}
     return {"worker": w, "fetcher": _fetcher(rows.get("fetcher"), now), "queue": queue, "tasks": tasks,
-            "update": update}
+            "update": update, "trial": _trial_days(user)}

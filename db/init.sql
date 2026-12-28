@@ -179,6 +179,8 @@ CREATE TABLE IF NOT EXISTS license_state (
     last_ok_at      TIMESTAMPTZ,
     last_checked_at TIMESTAMPTZ,
     last_error      TEXT,
+    trial_ends_at   TIMESTAMPTZ,                       -- the free 30-day Pro trial (starts with the first verdict)
+    trial_notice    INT,                               -- the last "trial ends in N days" message
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

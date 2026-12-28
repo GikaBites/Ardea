@@ -40,6 +40,8 @@
 			<p class="mb-2 text-secondary small">
 				{% if license.source == "key" %}Licence key{% if license.product %}: {{ license.product }}{% endif %}{% if license.customer %} · {{ license.customer }}{% endif %}
 				{% elif license.source == "offline" %}Offline licence{% if license.customer %} · {{ license.customer }}{% endif %}
+				{% elif license.source == "trial" %}Free Pro trial, no licence needed: <a href="/admin/settings/licence">what happens after it</a>
+				{% elif license.source == "demo" %}Demo: every feature is on
 				{% else %}No licence: the free Community edition.{% endif %}
 				{% if license.edition != "community" and license.valid_until %} · valid until {{ license.valid_until | localtime }}{% endif %}
 				{% if license.last_ok_at %} · last confirmed {{ license.last_ok_at | localtime }}{% endif %}

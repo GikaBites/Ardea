@@ -146,6 +146,7 @@ services:
       # Edition (README "Editions"). Empty = Community.
       ARDEA_LICENSE_KEY: ${ARDEA_LICENSE_KEY:-}
       ARDEA_LICENSE_PROXY: ${ARDEA_LICENSE_PROXY:-}
+      ARDEA_TRIAL: ${ARDEA_TRIAL:-}            # off = no 30-day Pro trial: the free Community edition at once
     volumes:
       - ./worker/playbooks.yaml:/app/playbooks.yaml:ro    # edit playbooks without rebuilding (hot-reloaded)
       - ./siems:/app/siems:ro            # siems.json (+ CA certificates) for several SIEMs
