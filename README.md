@@ -1,6 +1,6 @@
 # Ardea
 
-**An AI analyst for your Elastic Security alerts that runs on your own server.**
+**An AI SOC analyst for Elastic Security that runs on your own server.**
 
 Ardea investigates every alert the way you would: it opens the process tree, checks the last 30 days, looks for
 related alerts. Then it writes a verdict and shows the log events behind it. Harmless alerts are closed. The few
@@ -99,6 +99,11 @@ _The video is sped up and uses sample data._
 [tell us which one you use](https://github.com/GikaBites/Ardea/issues/new?template=another-siem.yml), because these
 requests decide the order. It is also not for you if you need every answer within seconds: a model on your own hardware
 takes from under a minute (with a graphics card) to about three minutes (without one) per alert.
+
+**Comparing tools?** AiSOC, Vigil, Argus and ASP are bigger platforms that connect many sources. Ardea does one job, the
+first look at every Elastic Security alert, next to the Elastic you already have. Here are
+[five free AI SOC tools compared](https://ardeasecurity.com/self-hosted-ai-soc-tools), including when Ardea is the wrong
+choice.
 
 ## Documentation
 
