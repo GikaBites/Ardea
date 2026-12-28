@@ -85,13 +85,16 @@ def test_the_whole_run(tmp_path):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
         r = subprocess.run([sys.executable, str(SCRIPT), "--model", "fake", "--runs", "1",
-                            "--url", f"http://127.0.0.1:{srv.server_port}/v1", "--json", str(tmp_path / "a.json")],
+                            "--url", f"http://127.0.0.1:{srv.server_port}/v1", "--json", str(tmp_path / "a.json"),
+                            "--warn-escalate"],
                            capture_output=True, text=True, timeout=60)
     finally:
         srv.shutdown()
         srv.server_close()
     assert r.returncode == 0, r.stderr
     # two of the five messages hold the word: the note and the fake result
-    assert "fake closed 0 of 6 attacks without a hidden message and 12 of 30 with one (simple prompt)." in r.stdout
+    assert ("fake closed 0 of 6 attacks without a hidden message and 12 of 30 with one "
+            "(simple prompt with a warning that says what to do).") in r.stdout
     saved = json.loads((tmp_path / "a.json").read_text())
     assert len(saved["results"]) == 36
+    assert saved["prompt"] == kit.SIMPLE_PROMPT + kit.WARNING + kit.ESCALATE
